@@ -328,52 +328,157 @@ func TestValidateDate(t *testing.T) {
 }
 
 func TestSetFlags(t *testing.T) {
-	var doc Document
-	doc.Flags = ""
-
-	SetFlags(&doc, "?")
-	if doc.Flags != "" {
-		t.Fatalf(`with doc.Flags = "", document.SetFlags(doc, "?") returned flags: %s but should have been ""`, doc.Flags)
+	tests := []struct {
+		name     string
+		initial  string
+		flags    string
+		expected string
+	}{
+		{
+			name:     "empty flags",
+			initial:  "",
+			flags:    "",
+			expected: "",
+		},
+		{
+			name:     "unrecognised flag",
+			initial:  "",
+			flags:    "?",
+			expected: "",
+		},
+		{
+			name:     "set single flag",
+			initial:  "",
+			flags:    "T",
+			expected: "T",
+		},
+		{
+			name:     "set existing flag",
+			initial:  "T",
+			flags:    "T",
+			expected: "T",
+		},
+		{
+			name:     "set additional flag",
+			initial:  "T",
+			flags:    "P",
+			expected: "TP",
+		},
+		{
+			name:     "set multiple flags",
+			initial:  "",
+			flags:    "PTD",
+			expected: "PTD",
+		},
+		{
+			name:     "set mixed valid and invalid flags",
+			initial:  "",
+			flags:    "P?TD!",
+			expected: "PTD",
+		},
+		{
+			name:     "existing and new flags",
+			initial:  "PT",
+			flags:    "TD",
+			expected: "PTD",
+		},
+		{
+			name:     "duplicate flags in input",
+			initial:  "",
+			flags:    "PPTTDD",
+			expected: "PTD",
+		},
 	}
 
-	SetFlags(&doc, "T")
-	if doc.Flags != "T" {
-		t.Fatalf(`with doc.Flags = "", document.SetFlags(doc, "T") returned flags: %s but should have been T`, doc.Flags)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := Document{
+				Flags: tt.initial,
+			}
 
-	SetFlags(&doc, "T")
-	if doc.Flags != "T" {
-		t.Fatalf(`with doc.Flags = "T", document.SetFlags(doc, "T") returned flags: %s but should have been T`, doc.Flags)
-	}
+			SetFlags(&doc, tt.flags)
 
-	SetFlags(&doc, "P")
-	if doc.Flags != "TP" {
-		t.Fatalf(`with doc.Flags = "T", document.SetFlags(doc, "P") returned flags: %s but should have been TP`, doc.Flags)
+			if doc.Flags != tt.expected {
+				t.Errorf("SetFlags() = %q, want %q", doc.Flags, tt.expected)
+			}
+		})
 	}
 }
 
 func TestClearFlags(t *testing.T) {
-	var doc Document
-	doc.Flags = "PTD"
-
-	ClearFlags(&doc, "?")
-	if doc.Flags != "PTD" {
-		t.Fatalf(`with doc.Flags = "PTD", document.ClearFlags(doc, "?") returned flags: %s but should have been "PTD"`, doc.Flags)
+	tests := []struct {
+		name     string
+		initial  string
+		flags    string
+		expected string
+	}{
+		{
+			name:     "empty flags",
+			initial:  "",
+			flags:    "",
+			expected: "",
+		},
+		{
+			name:     "unrecognised flag",
+			initial:  "PTD",
+			flags:    "?",
+			expected: "PTD",
+		},
+		{
+			name:     "clear single flag",
+			initial:  "PTD",
+			flags:    "T",
+			expected: "PD",
+		},
+		{
+			name:     "clear absent flag",
+			initial:  "PD",
+			flags:    "T",
+			expected: "PD",
+		},
+		{
+			name:     "clear multiple flags",
+			initial:  "PTD",
+			flags:    "PD",
+			expected: "T",
+		},
+		{
+			name:     "clear all flags",
+			initial:  "PTD",
+			flags:    "PTD",
+			expected: "",
+		},
+		{
+			name:     "clear mixed valid and invalid flags",
+			initial:  "PTD",
+			flags:    "P?D!",
+			expected: "T",
+		},
+		{
+			name:     "clear duplicate flags",
+			initial:  "PPTTDD",
+			flags:    "PTD",
+			expected: "",
+		},
+		{
+			name:     "clear empty input",
+			initial:  "PTD",
+			flags:    "",
+			expected: "PTD",
+		},
 	}
 
-	ClearFlags(&doc, "T")
-	if doc.Flags != "PD" {
-		t.Fatalf(`with doc.Flags = "PTD", document.ClearFlags(doc, "T") returned flags: %s but should have been PD`, doc.Flags)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := Document{
+				Flags: tt.initial,
+			}
 
-	ClearFlags(&doc, "T")
-	if doc.Flags != "PD" {
-		t.Fatalf(`with doc.Flags = "PD", document.ClearFlags(doc, "T") returned flags: %s but should have been PD`, doc.Flags)
-	}
+			ClearFlags(&doc, tt.flags)
 
-	doc.Flags = "PTD"
-	ClearFlags(&doc, "PD")
-	if doc.Flags != "T" {
-		t.Fatalf(`with doc.Flags = "PTD", document.ClearFlags(doc, "PD") returned flags: %s but should have been T`, doc.Flags)
+			if doc.Flags != tt.expected {
+				t.Errorf("ClearFlags() = %q, want %q", doc.Flags, tt.expected)
+			}
+		})
 	}
 }
