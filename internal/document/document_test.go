@@ -171,14 +171,53 @@ func TestValidateDecPartNumber(t *testing.T) {
 	}
 }
 
-func TestValidateDate(t *testing.T) {
-	validDates := map[string]string{"May91": "1991-05", "Jun00": "2000-06", "1960": "1960", "197912": "1979-12"}
 
-	for k, v := range validDates {
-		result := ValidateDate(k)
-		if result != v {
-			t.Fatalf(`ValidateDate(%s) returned %s but should have returned %s`, k, result, v)
-		}
+func TestValidateDate(t *testing.T) {
+	tests := []struct {
+		name string
+		date string
+		want string
+	}{
+		// YYYY format.
+		{name: "minimum year", date: "1960", want: "1960"},
+		{name: "maximum year", date: "2023", want: "2023"},
+		{name: "valid year", date: "1979", want: "1979"},
+		{name: "year below range", date: "1959", want: ""},
+		{name: "year above range", date: "2024", want: ""},
+		{name: "non numeric year", date: "ABCD", want: ""},
+
+		// YYYYMM format.
+		{name: "January", date: "197901", want: "1979-01"},
+		{name: "September", date: "197909", want: "1979-09"},
+		{name: "October", date: "197910", want: "1979-10"},
+		{name: "December", date: "197912", want: "1979-12"},
+		{name: "month zero", date: "197900", want: ""},
+		{name: "month thirteen", date: "197913", want: ""},
+		{name: "invalid year in YYYYMM", date: "202400", want: ""},
+		{name: "non numeric YYYYMM", date: "ABCD01", want: ""},
+
+		// mmmYY format.
+		{name: "May 1991", date: "May91", want: "1991-05"},
+		{name: "June 2000", date: "Jun00", want: "2000-06"},
+		{name: "December 2024", date: "Dec24", want: "2024-12"},
+		{name: "January 1925", date: "Jan25", want: "1925-01"},
+		{name: "January 1926", date: "Jan26", want: "1926-01"},
+		{name: "invalid month", date: "Foo91", want: ""},
+		{name: "non numeric mmmYY year", date: "MayXX", want: ""},
+		{name: "short input", date: "May", want: ""},
+		{name: "empty input", date: "", want: ""},
+		{name: "unsupported length", date: "May1991", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ValidateDate(tt.date)
+
+			if got != tt.want {
+				t.Errorf("ValidateDate(%q) = %q, want %q",
+					tt.date, got, tt.want)
+			}
+		})
 	}
 }
 

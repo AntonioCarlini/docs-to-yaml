@@ -238,7 +238,7 @@ func ValidateDate(date string) string {
 		if (err != nil) || (year < 1960) || (year > 2023) {
 			return ""
 		}
-		month, err := strconv.Atoi(date[4:5])
+		month, err := strconv.Atoi(date[4:6])
 		if (err != nil) || (month < 1) || (month > 12) {
 			return ""
 		}
