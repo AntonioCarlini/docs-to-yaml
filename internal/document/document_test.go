@@ -42,74 +42,180 @@ func TestDetermineDocumentFormat(t *testing.T) {
 }
 
 
+
 func TestDetermineDocumentPropertiesFromPath(t *testing.T) {
-	var doc Document
-	unsetPartNum := ""
-	unsetPubDate := ""
-
-	path := "/path/path/bad-part-num_Title_Text_No_Date.pdf"
-	doc = DetermineDocumentPropertiesFromPath(path, false)
-	if (doc.PartNum != unsetPartNum) || (doc.PubDate != unsetPubDate) || (doc.Title != "bad-part-num Title Text No Date") {
-		t.Fatalf(`DetermineDocumentPropertiesFromPath(%s) failed, PN=%s Date=%s Title=%s`, path, doc.PartNum, doc.PubDate, doc.Title)
+	tests := []struct {
+		name    string
+		path    string
+		format  string
+		partNum string
+		pubDate string
+		title   string
+	}{
+		{
+			name:    "invalid part number without date",
+			path:    "/path/path/bad-part-num_Title_Text_No_Date.pdf",
+			format:  "PDF",
+			partNum: "",
+			pubDate: "",
+			title:   "bad-part-num Title Text No Date",
+		},
+		{
+			name:    "valid part number without date",
+			path:    "/path/path/EK-ABCDE-AA-001_Title_Text_No_Date.pdf",
+			format:  "PDF",
+			partNum: "EK-ABCDE-AA-001",
+			pubDate: "",
+			title:   "Title Text No Date",
+		},
+		{
+			name:    "valid part number with month date",
+			path:    "/path/path/EK-ABCDE-AA-001_Title_Text_Mar83.pdf",
+			format:  "PDF",
+			partNum: "EK-ABCDE-AA-001",
+			pubDate: "1983-03",
+			title:   "Title Text",
+		},
+		{
+			name:    "no part number with month date",
+			path:    "/path/path/Title_Text_Mar83.pdf",
+			format:  "PDF",
+			partNum: "",
+			pubDate: "1983-03",
+			title:   "Title Text",
+		},
+		{
+			name:    "no part number and no date",
+			path:    "/path/path/Title_Text.pdf",
+			format:  "PDF",
+			partNum: "",
+			pubDate: "",
+			title:   "Title Text",
+		},
+		{
+			name:    "valid part number with year date",
+			path:    "/path/path/EK-ABCDE-AA-001_Title_Text_1979.txt",
+			format:  "TXT",
+			partNum: "EK-ABCDE-AA-001",
+			pubDate: "1979",
+			title:   "Title Text",
+		},
+		{
+			name:    "invalid date retained in title",
+			path:    "/path/path/Title_Text_Foo91.pdf",
+			format:  "PDF",
+			partNum: "",
+			pubDate: "",
+			title:   "Title Text Foo91",
+		},
+		{
+			name:    "HTML alias",
+			path:    "/path/path/Title_Text.htm",
+			format:  "HTML",
+			partNum: "",
+			pubDate: "",
+			title:   "Title Text",
+		},
+		{
+			name:    "filename without underscores",
+			path:    "/path/path/Title.pdf",
+			format:  "PDF",
+			partNum: "",
+			pubDate: "",
+			title:   "Title",
+		},
 	}
 
-	path = "/path/path/EK-ABCDE-AA-001_Title_Text_No_Date.pdf"
-	doc = DetermineDocumentPropertiesFromPath(path, false)
-	if (doc.PartNum != "EK-ABCDE-AA-001") || (doc.PubDate != unsetPubDate || (doc.Title != "Title Text No Date")) {
-		t.Fatalf(`DetermineDocumentPropertiesFromPath(%s) failed, PN=%s Date=%s Title=%s`, path, doc.PartNum, doc.PubDate, doc.Title)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := DetermineDocumentPropertiesFromPath(tt.path, false)
 
-	path = "/path/path/EK-ABCDE-AA-001_Title_Text_Mar83.pdf"
-	doc = DetermineDocumentPropertiesFromPath(path, false)
-	if (doc.PartNum != "EK-ABCDE-AA-001") || (doc.PubDate != "1983-03" || (doc.Title != "Title Text")) {
-		t.Fatalf(`DetermineDocumentPropertiesFromPath(%s) failed, PN=%s Date=%s Title=%s`, path, doc.PartNum, doc.PubDate, doc.Title)
-	}
-
-	path = "/path/path/Title_Text_Mar83.pdf"
-	doc = DetermineDocumentPropertiesFromPath(path, false)
-	if (doc.PartNum != unsetPartNum) || (doc.PubDate != "1983-03" || (doc.Title != "Title Text")) {
-		t.Fatalf(`DetermineDocumentPropertiesFromPath(%s) failed, PN=%s Date=%s Title=%s`, path, doc.PartNum, doc.PubDate, doc.Title)
+			if got.Format != tt.format {
+				t.Errorf("Format = %q, want %q", got.Format, tt.format)
+			}
+			if got.PartNum != tt.partNum {
+				t.Errorf("PartNum = %q, want %q", got.PartNum, tt.partNum)
+			}
+			if got.PubDate != tt.pubDate {
+				t.Errorf("PubDate = %q, want %q", got.PubDate, tt.pubDate)
+			}
+			if got.Title != tt.title {
+				t.Errorf("Title = %q, want %q", got.Title, tt.title)
+			}
+		})
 	}
 }
+
 
 func TestBuildKeyFromDocument(t *testing.T) {
-	var doc Document
-	var key string
-
-	setMd5 := "MY-MD5"
-	setPartNum := "MY-PART-NUM"
-	setTitle := "MY-TITLE"
-	setFilepath := "MY-FILEPATH"
-
-	doc.Md5 = setMd5
-	doc.PartNum = setPartNum
-	doc.Title = setTitle
-	doc.Filepath = setFilepath
-
-	key = BuildKeyFromDocument(doc)
-	if key != setMd5 {
-		t.Fatalf(`BuildKeyFromDocument(%#v) = %s  FAILED`, doc, key)
+	tests := []struct {
+		name string
+		doc  Document
+		want string
+	}{
+		{
+			name: "MD5 takes precedence",
+			doc: Document{
+				Md5:      "MY-MD5",
+				PartNum:  "MY-PART-NUM",
+				Title:    "MY-TITLE",
+				Filepath: "my-file.pdf",
+			},
+			want: "MY-MD5",
+		},
+		{
+			name: "part number with extension",
+			doc: Document{
+				PartNum:  "MY-PART-NUM",
+				Title:    "MY-TITLE",
+				Filepath: "my-file.pdf",
+			},
+			want: "MY-PART-NUM.pdf",
+		},
+		{
+			name: "title with extension",
+			doc: Document{
+				Title:    "MY-TITLE",
+				Filepath: "my-file.txt",
+			},
+			want: "MY-TITLE.txt",
+		},
+		{
+			name: "filepath fallback",
+			doc: Document{
+				Filepath: "my-file.zip",
+			},
+			want: "my-file.zip",
+		},
+		{
+			name: "part number without extension",
+			doc: Document{
+				PartNum:  "MY-PART-NUM",
+				Filepath: "my-file",
+			},
+			want: "MY-PART-NUM",
+		},
+		{
+			name: "title without extension",
+			doc: Document{
+				Title:    "MY-TITLE",
+				Filepath: "my-file",
+			},
+			want: "MY-TITLE",
+		},
 	}
 
-	doc.Md5 = ""
-	key = BuildKeyFromDocument(doc)
-	if key != setPartNum {
-		t.Fatalf(`BuildKeyFromDocument(%#v) = %s  FAILED`, doc, key)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := BuildKeyFromDocument(tt.doc)
 
-	doc.PartNum = ""
-	key = BuildKeyFromDocument(doc)
-	if key != setTitle {
-		t.Fatalf(`BuildKeyFromDocument(%#v) = %s  FAILED`, doc, key)
-	}
-
-	doc.Title = ""
-	key = BuildKeyFromDocument(doc)
-	if key != setFilepath {
-		t.Fatalf(`BuildKeyFromDocument(%#v) = %s  FAILED`, doc, key)
+			if got != tt.want {
+				t.Errorf("BuildKeyFromDocument(%#v) = %q, want %q",
+					tt.doc, got, tt.want)
+			}
+		})
 	}
 }
-
 
 func TestValidateDecPartNumber(t *testing.T) {
 	tests := []struct {
