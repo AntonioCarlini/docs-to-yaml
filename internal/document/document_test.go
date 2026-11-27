@@ -5,27 +5,42 @@ import (
 )
 
 func TestDetermineDocumentFormat(t *testing.T) {
-	// Test a typical PDF file: this should work
-	pdf_test_path := "foo/abcd.pdf"
+	tests := []struct {
+		name     string
+		filename string
+		want     string
+		wantErr  bool
+	}{
+		{name: "PDF", filename: "foo.pdf", want: "PDF"},
+		{name: "lowercase extension", filename: "foo.txt", want: "TXT"},
+		{name: "uppercase extension", filename: "foo.TXT", want: "TXT"},
+		{name: "mixed case extension", filename: "foo.PdF", want: "PDF"},
+		{name: "HTM alias", filename: "foo.htm", want: "HTML"},
+		{name: "JPG alias", filename: "foo.jpg", want: "JPEG"},
+		{name: "JP2 alias", filename: "foo.jp2", want: "JPEG"},
+		{name: "ZIP", filename: "foo.zip", want: "ZIP"},
+		{name: "DOC", filename: "foo.doc", want: "DOC"},
+		{name: "unknown extension", filename: "foo.unknown", want: "???", wantErr: true},
+		{name: "no extension", filename: "foo", want: "???", wantErr: true},
+	}
 
-	format, err := DetermineDocumentFormat(pdf_test_path)
-	if format != "PDF" {
-		t.Fatalf(`Bad result: DetermineDocumentFormat(%s) = %q %v expected "PDF" and nil`, pdf_test_path, format, err)
-	}
-	if err != nil {
-		t.Fatalf(`Bad error:  DetermineDocumentFormat(%s) = %q %v expected "PDF" and nil`, pdf_test_path, format, err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := DetermineDocumentFormat(tt.filename)
 
-	// Test a file type that should not be recognised
-	unk_test_path := "this_file_has.an_unrecognised_FILETYPE"
-	format, err = DetermineDocumentFormat(unk_test_path)
-	if format != "???" {
-		t.Fatalf(`Bad result: DetermineDocumentFormat(%s) = %q %v expected "???" and ¬nil`, unk_test_path, format, err)
-	}
-	if err == nil {
-		t.Fatalf(`Bad error:  DetermineDocumentFormat(%s) = %q %v expected "???" and ¬nil`, unk_test_path, format, err)
+			if got != tt.want {
+				t.Errorf("DetermineDocumentFormat(%q) = %q, want %q",
+					tt.filename, got, tt.want)
+			}
+
+			if (err != nil) != tt.wantErr {
+				t.Errorf("DetermineDocumentFormat(%q) error = %v, wantErr %t",
+					tt.filename, err, tt.wantErr)
+			}
+		})
 	}
 }
+
 
 func TestDetermineDocumentPropertiesFromPath(t *testing.T) {
 	var doc Document
@@ -95,22 +110,64 @@ func TestBuildKeyFromDocument(t *testing.T) {
 	}
 }
 
-func TestValidateDecPartNumber(t *testing.T) {
-	validPartNumbers := []string{"EK-70C0B-TM.002", "EK-258AA-MG-003", "EK-AS800-RM.A01", "DS-0013D-TE", "AA-PCU9A-TE", "EY-0016E-DA-0002", "EY-U657E-SG.0001",
-		"EK-AAAAA-AC", "DEC-11-ORUGA-A-D", "DEC-00-HRK05-C-D", "DEC-8I-HR2A-D", "MAINDEC-08-D3BB-D", "EK-11/70-IP-001", "MP02538", "MP01957", "MP01968-01", "MP02068-01", "MP-0TU56-00"}
 
-	for _, pn := range validPartNumbers {
-		if !ValidateDecPartNumber(pn) {
-			t.Fatalf(`ValidateDecPartNumber(%s) unexpectedly returned false\n`, pn)
-		}
+func TestValidateDecPartNumber(t *testing.T) {
+	tests := []struct {
+		name       string
+		partNumber string
+		want       bool
+	}{
+		// EK-style part numbers.
+		{name: "EK dotted suffix", partNumber: "EK-70C0B-TM.002", want: true},
+		{name: "EK hyphen suffix", partNumber: "EK-258AA-MG-003", want: true},
+		{name: "EK alphabetic suffix", partNumber: "EK-AS800-RM.A01", want: true},
+		{name: "EK without suffix", partNumber: "EK-AAAAA-AC", want: true},
+		{name: "EK slash format", partNumber: "EK-11/70-IP-001", want: true},
+
+		// DEC-style part numbers.
+		{name: "DS format", partNumber: "DS-0013D-TE", want: true},
+		{name: "AA format", partNumber: "AA-PCU9A-TE", want: true},
+		{name: "EY format", partNumber: "EY-0016E-DA-0002", want: true},
+		{name: "EY dotted suffix", partNumber: "EY-U657E-SG.0001", want: true},
+		{name: "DEC-11 format", partNumber: "DEC-11-ORUGA-A-D", want: true},
+		{name: "DEC-00 format", partNumber: "DEC-00-HRK05-C-D", want: true},
+		{name: "DEC-8I format", partNumber: "DEC-8I-HR2A-D", want: true},
+
+		// MAINDEC-style part numbers.
+		{name: "MAINDEC format", partNumber: "MAINDEC-08-D3BB-D", want: true},
+
+		// MP printset formats.
+		{name: "MP format", partNumber: "MP02538", want: true},
+		{name: "MP format with leading zero", partNumber: "MP01957", want: true},
+		{name: "MP hyphen suffix", partNumber: "MP01968-01", want: true},
+		{name: "MP hyphen suffix 2", partNumber: "MP02068-01", want: true},
+		{name: "MP with separator", partNumber: "MP-0TU56-00", want: true},
+
+		// K-MN format.
+                {name: "K-MN dotted suffix", partNumber: "K-MN-AS8X00-00-JG00.A06", want: true},
+
+		// Invalid part numbers.
+		{name: "too many characters", partNumber: "AAA-BBBBBBBB", want: false},
+		{name: "empty string", partNumber: "", want: false},
+		{name: "invalid EK format", partNumber: "EK-70C0B-T", want: false},
+		{name: "invalid DEC format", partNumber: "DEC-11-ORUGA", want: false},
+		{name: "invalid MAINDEC format", partNumber: "MAINDEC-08-D3BB", want: false},
+		{name: "invalid MP format", partNumber: "MP1234", want: false},
+		{name: "invalid K-MN format", partNumber: "K-MN-AS800-00", want: false},
+
+		// The implementation uppercases before validation.
+		{name: "lowercase", partNumber: "ek-70c0b-tm.002", want: true},
 	}
 
-	invalidPartNumbers := []string{"AAA-BBBBBBBB"}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ValidateDecPartNumber(tt.partNumber)
 
-	for _, pn := range invalidPartNumbers {
-		if ValidateDecPartNumber(pn) {
-			t.Fatalf(`ValidateDecPartNumber(%s) unexpectedly returned true`, pn)
-		}
+			if got != tt.want {
+				t.Errorf("ValidateDecPartNumber(%q) = %t, want %t",
+					tt.partNumber, got, tt.want)
+			}
+		})
 	}
 }
 
