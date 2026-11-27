@@ -27,7 +27,7 @@ type Document = document.Document
 // No deduplication or other validation or processing is performed.
 //
 // To run the program:
-//   go run yaml-to-csv/yaml-to-csv.go yaml-file(s) --verbose --csv output-csv-file  YAML-FILE-1 [, YAML-FILE-2 [, ...]]
+//   go run yaml-to-csv/yaml-to-csv.go --verbose --csv output-csv-file  YAML-FILE-1 [, YAML-FILE-2 [, ...]]
 
 func main() {
 	verbose := flag.Bool("verbose", false, "Enable verbose reporting")
