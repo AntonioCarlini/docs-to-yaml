@@ -1,10 +1,10 @@
 package indexcsv
 
 import (
-	"bytes"
 	"encoding/csv"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,60 +14,66 @@ import (
 //type Document = document.Document
 
 func TestWriteDocumentsToCsv(t *testing.T) {
-
-	// The index and the MD5 checksum must match for the test to work
-	docsMap := map[string]Document{
-		"abc": {Title: "Doc-1", Md5: "abc"},
-		"def": {Title: "Doc-2", Md5: "def"},
+	documents := map[string]Document{
+		"md5_1": {
+			Title:      "Document 1",
+			Filepath:   "document1.pdf",
+			PublicUrl:  "https://example.com/document1.pdf",
+			PubDate:    "2024-01-01",
+			PartNum:    "12345",
+			Md5:        "md5_1",
+			Collection: "collection1",
+		},
+		"md5_2": {
+			Title:      "Document 2",
+			Filepath:   "document2.pdf",
+			PublicUrl:  "https://example.com/document2.pdf",
+			PubDate:    "2024-02-01",
+			PartNum:    "67890",
+			Md5:        "md5_2",
+			Collection: "collection2",
+		},
 	}
 
-	tempFilename := HelperCreateTempFileName(0)
+	filePath := filepath.Join(t.TempDir(), "test.csv")
 
-	// Call the function to test
-	err := WriteDocumentsToCsv(docsMap, tempFilename)
+	err := WriteDocumentsToCsv(documents, filePath)
 	if err != nil {
-		t.Fatalf("Unable to write docs to %s\n", tempFilename)
+		t.Fatalf("WriteDocumentsToCsv() error = %v", err)
 	}
 
-	// The result should be a CSV with a header and two entries with correct Titles.
-	// Parse as a CSV but process manually.
-	content, err := os.ReadFile(tempFilename)
+	file, err := os.Open(filePath)
 	if err != nil {
+		t.Fatalf("Failed to open CSV file: %v", err)
 	}
+	defer file.Close()
 
-	reader := csv.NewReader(bytes.NewReader(content))
-
-	// Read all the records from the CSV
-	csvRecords, err := reader.ReadAll()
+	csvReader := csv.NewReader(file)
+	records, err := csvReader.ReadAll()
 	if err != nil {
-		t.Fatalf("FATAL: CSV record reading error for %s: %v", tempFilename, err)
+		t.Fatalf("Failed to read CSV records: %v", err)
 	}
 
-	// Verify each record against the appropriate Document.
-	// It is assumed that the map key is the MD5 checksum.
-	for idx, record := range csvRecords {
-		if idx == 0 {
-			// First record must be the header
-			if !reflect.DeepEqual(record, CsvHeadings()) {
-				t.Fatalf("FATAL: CSV header incorrect for %s:\n      found: %v\n   expected: %v", tempFilename, record, CsvHeadings())
-			}
-		} else {
-			key := record[6]
-			d, present := docsMap[key]
-			if !present {
-				t.Fatalf("FATAL: CSV record %d from %s not found in docsMap %v", idx, tempFilename, docsMap)
-			}
-			title := record[1]
-			if (d.Title != title) || (d.Md5 != key) {
-				t.Fatalf("FATAL: CSV record %d from %s (%v) does not match docsMap %v", idx, record, tempFilename, d)
-			}
+	if len(records) != len(documents)+1 {
+		t.Fatalf("Expected %d records, got %d", len(documents)+1, len(records))
+	}
+
+	if !reflect.DeepEqual(records[0], CsvHeadings()) {
+		t.Errorf("CSV header = %v, want %v", records[0], CsvHeadings())
+	}
+
+	for _, record := range records[1:] {
+		doc, ok := documents[record[6]]
+		if !ok {
+			t.Errorf("Unexpected MD5 checksum in CSV record: %s", record[6])
+			continue
 		}
-	}
 
-	err = os.Remove(tempFilename)
-	if err != nil {
-		t.Fatalf("Error removing file %s: %v", tempFilename, err)
-		return
+		expectedRecord := ConvertDocumentToCsv(doc)
+
+		if !reflect.DeepEqual(record, expectedRecord) {
+			t.Errorf("CSV record = %v, want %v", record, expectedRecord)
+		}
 	}
 }
 
