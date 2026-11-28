@@ -41,8 +41,6 @@ func TestDetermineDocumentFormat(t *testing.T) {
 	}
 }
 
-
-
 func TestDetermineDocumentPropertiesFromPath(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -145,7 +143,6 @@ func TestDetermineDocumentPropertiesFromPath(t *testing.T) {
 		})
 	}
 }
-
 
 func TestBuildKeyFromDocument(t *testing.T) {
 	tests := []struct {
@@ -250,7 +247,7 @@ func TestValidateDecPartNumber(t *testing.T) {
 		{name: "MP with separator", partNumber: "MP-0TU56-00", want: true},
 
 		// K-MN format.
-                {name: "K-MN dotted suffix", partNumber: "K-MN-AS8X00-00-JG00.A06", want: true},
+		{name: "K-MN dotted suffix", partNumber: "K-MN-AS8X00-00-JG00.A06", want: true},
 
 		// Invalid part numbers.
 		{name: "too many characters", partNumber: "AAA-BBBBBBBB", want: false},
@@ -276,7 +273,6 @@ func TestValidateDecPartNumber(t *testing.T) {
 		})
 	}
 }
-
 
 func TestValidateDate(t *testing.T) {
 	tests := []struct {
@@ -478,6 +474,91 @@ func TestClearFlags(t *testing.T) {
 
 			if doc.Flags != tt.expected {
 				t.Errorf("ClearFlags() = %q, want %q", doc.Flags, tt.expected)
+			}
+		})
+	}
+}
+
+func TestComparisonString(t *testing.T) {
+	tests := []struct {
+		name     string
+		doc      Document
+		expected string
+	}{
+		{
+			name: "all fields",
+			doc: Document{
+				Collection: "collection",
+				Title:      "title",
+				PartNum:    "partnum",
+				Size:       1234,
+				Filepath:   "filepath",
+			},
+			expected: "collectiontitlepartnum1234filepath",
+		},
+		{
+			name:     "empty fields",
+			doc:      Document{},
+			expected: "0",
+		},
+		{
+			name: "collection only",
+			doc: Document{
+				Collection: "collection",
+			},
+			expected: "collection0",
+		},
+		{
+			name: "title only",
+			doc: Document{
+				Title: "title",
+			},
+			expected: "title0",
+		},
+		{
+			name: "part number only",
+			doc: Document{
+				PartNum: "partnum",
+			},
+			expected: "partnum0",
+		},
+		{
+			name: "size only",
+			doc: Document{
+				Size: 1234,
+			},
+			expected: "1234",
+		},
+		{
+			name: "filepath only",
+			doc: Document{
+				Filepath: "filepath",
+			},
+			expected: "0filepath",
+		},
+		{
+			name: "zero size",
+			doc: Document{
+				Collection: "collection",
+				Size:       0,
+			},
+			expected: "collection0",
+		},
+		{
+			name: "large size",
+			doc: Document{
+				Size: 987654321,
+			},
+			expected: "987654321",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ComparisonString(tt.doc)
+
+			if got != tt.expected {
+				t.Errorf("ComparisonString() = %q, want %q", got, tt.expected)
 			}
 		})
 	}
