@@ -1,7 +1,12 @@
 package document
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v2"
 )
 
 func TestDetermineDocumentFormat(t *testing.T) {
@@ -559,6 +564,109 @@ func TestComparisonString(t *testing.T) {
 
 			if got != tt.expected {
 				t.Errorf("ComparisonString() = %q, want %q", got, tt.expected)
+			}
+		})
+	}
+}
+
+func TestWriteDocumentsMapToOrderedYaml(t *testing.T) {
+	tests := []struct {
+		name         string
+		documentsMap map[string]Document
+		expectedKeys []string
+	}{
+		{
+			name: "documents ordered by comparison string",
+			documentsMap: map[string]Document{
+				"key-z": {
+					Title:    "Zulu",
+					Filepath: "zulu.pdf",
+					Format:   "PDF",
+				},
+				"key-a": {
+					Title:    "Alpha",
+					Filepath: "alpha.pdf",
+					Format:   "PDF",
+				},
+				"key-m": {
+					Title:    "Mike",
+					Filepath: "mike.pdf",
+					Format:   "PDF",
+				},
+			},
+			expectedKeys: []string{"key-a", "key-m", "key-z"},
+		},
+		{
+			name: "single document",
+			documentsMap: map[string]Document{
+				"key-single": {
+					Title:    "Single",
+					Filepath: "single.pdf",
+					Format:   "PDF",
+				},
+			},
+			expectedKeys: []string{"key-single"},
+		},
+		{
+			name:         "empty map",
+			documentsMap: map[string]Document{},
+			expectedKeys: []string{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			outputFilename := filepath.Join(t.TempDir(), "output.yaml")
+
+			err := WriteDocumentsMapToOrderedYaml(
+				tt.documentsMap,
+				outputFilename,
+			)
+			if err != nil {
+				t.Fatalf("WriteDocumentsMapToOrderedYaml() error = %v", err)
+			}
+
+			data, err := os.ReadFile(outputFilename)
+			if err != nil {
+				t.Fatalf("failed to read output file: %v", err)
+			}
+
+			// Check the order of keys in the output.
+			lastIndex := -1
+			for _, key := range tt.expectedKeys {
+				index := strings.Index(string(data), key+":")
+				if index == -1 {
+					t.Fatalf("key %q not found in output", key)
+				}
+				if index <= lastIndex {
+					t.Errorf("key %q appears out of order", key)
+				}
+				lastIndex = index
+			}
+
+			// Check that the YAML can be unmarshalled and contains
+			// the expected documents.
+			var got map[string]Document
+			if err := yaml.Unmarshal(data, &got); err != nil {
+				t.Fatalf("failed to unmarshal output YAML: %v", err)
+			}
+
+			if len(got) != len(tt.documentsMap) {
+				t.Fatalf("got %d documents, want %d",
+					len(got), len(tt.documentsMap))
+			}
+
+			for key, want := range tt.documentsMap {
+				gotDoc, ok := got[key]
+				if !ok {
+					t.Errorf("document key %q missing from output", key)
+					continue
+				}
+
+				if gotDoc != want {
+					t.Errorf("document %q = %+v, want %+v",
+						key, gotDoc, want)
+				}
 			}
 		})
 	}
