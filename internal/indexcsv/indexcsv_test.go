@@ -2,13 +2,10 @@ package indexcsv
 
 import (
 	"encoding/csv"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
-	"time"
 )
 
 //type Document = document.Document
@@ -156,71 +153,70 @@ func TestWriteDocumentsToCsvEmptyMap(t *testing.T) {
 }
 
 func TestReadDocumentsFromCsv(t *testing.T) {
-	// The index and the MD5 checksum must match for the test to work
-	docsMap := map[string]Document{
-		"abc": {Title: "Doc-1", Md5: "abc", Filepath: "doc-1.pdf", Format: "PDF"},
-		"def": {Title: "Doc-2", Md5: "def", Filepath: "doc-2.txt", Format: "TXT"},
+	expectedDocuments := map[string]Document{
+		"md5_1": {
+			Title:      "Document 1",
+			Filepath:   "document1.pdf",
+			PublicUrl:  "https://example.com/document1.pdf",
+			PubDate:    "2024-01-01",
+			PartNum:    "12345",
+			Md5:        "md5_1",
+			Format:     "PDF",
+		},
+		"md5_2": {
+			Title:      "Document 2",
+			Filepath:   "document2.pdf",
+			PublicUrl:  "https://example.com/document2.pdf",
+			PubDate:    "2024-02-01",
+			PartNum:    "67890",
+			Md5:        "md5_2",
+			Format:     "PDF",
+		},
 	}
 
-	// Write out a CSV file that matches the data in docsMap
-	// Create the CSV file
-	tempFilename := HelperCreateTempFileName(0)
-	csvFile, err := os.Create(tempFilename)
+	filePath := filepath.Join(t.TempDir(), "test.csv")
 
+	file, err := os.Create(filePath)
 	if err != nil {
-		t.Fatalf("FATAL: Cannot create CSV file for %s: %v", tempFilename, err)
+		t.Fatalf("Failed to create CSV file: %v", err)
 	}
-	defer csvFile.Close()
 
-	// Start with the header
-	csvFile.WriteString(fmt.Sprintf("%s\n", strings.Join(CsvHeadings(), ",")))
-	// For each Document, build a
-	for _, doc := range docsMap {
-		// Note: this assumes that doc is simple enough that no special character handling will be needed.
-		csvFile.WriteString(fmt.Sprintf("%s\n", strings.Join(ConvertDocumentToCsv(doc), ",")))
+	csvWriter := csv.NewWriter(file)
+
+	if err := csvWriter.Write(CsvHeadings()); err != nil {
+		t.Fatalf("Failed to write CSV header: %v", err)
 	}
-	csvFile.Close()
 
-	// Now read back the CSV file and verify the same data comes back
-	loadedDocsMap, err := ReadDocumentsFromCsv(tempFilename)
+	for _, doc := range expectedDocuments {
+		if err := csvWriter.Write(ConvertDocumentToCsv(doc)); err != nil {
+			t.Fatalf("Failed to write CSV record: %v", err)
+		}
+	}
+
+	csvWriter.Flush()
+
+	if err := csvWriter.Error(); err != nil {
+		t.Fatalf("Failed to flush CSV writer: %v", err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatalf("Failed to close CSV file: %v", err)
+	}
+
+	gotDocuments, err := ReadDocumentsFromCsv(filePath)
 	if err != nil {
-		t.Fatalf("FATAL: Cannot load manually created CSV file %s: %v", tempFilename, err)
+		t.Fatalf("ReadDocumentsFromCsv() error = %v", err)
 	}
 
-	if len(docsMap) != len(loadedDocsMap) {
-		t.Fatalf("FATAL: started with %d docs but loaded %d from CSV", len(docsMap), len(loadedDocsMap))
+	if len(gotDocuments) != len(expectedDocuments) {
+		t.Fatalf("Expected %d documents, got %d", len(expectedDocuments), len(gotDocuments))
 	}
 
-	// Walk through original docs map, ensuring that each key exists in the loaded documents and each original oc matches the loaded document
-	for key, _ := range docsMap {
-		if _, present := loadedDocsMap[key]; !present {
-			t.Fatalf("FATAL: original key %s not present in map of loaded docs", key)
-		}
-		if docsMap[key] != loadedDocsMap[key] {
-			t.Fatalf("FATAL: with key %s original doc %v does not match loaded doc %v", key, docsMap[key], loadedDocsMap[key])
-		}
-	}
-
-	// Now perform the same checks but this time starting with loaded docs and checking against the originals
-	for key, _ := range loadedDocsMap {
-		if _, present := docsMap[key]; !present {
-			t.Fatalf("FATAL: loaded key %s not present in map of original docs", key)
-		}
-		if loadedDocsMap[key] != docsMap[key] {
-			t.Fatalf("FATAL: with key %s loaded doc %v does not match original doc %v", key, loadedDocsMap[key], docsMap[key])
-		}
-	}
-
-	// Delete the CSV file that was created
-	err = os.Remove(tempFilename)
-	if err != nil {
-		t.Fatalf("FATAL: cannot delete CSV file %s", tempFilename)
+	if !reflect.DeepEqual(gotDocuments, expectedDocuments) {
+		t.Errorf("ReadDocumentsFromCsv() = %v, want %v", gotDocuments, expectedDocuments)
 	}
 }
 
-func HelperCreateTempFileName(index int) string {
-	return fmt.Sprintf("mytempfile_%s_%d.txt", time.Now().Format("20060102_150405"), index)
-}
 
 func TestConvertDocumentToCsv(t *testing.T) {
 	tests := []struct {
