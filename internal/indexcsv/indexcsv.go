@@ -5,7 +5,6 @@ import (
 	"docs-to-yaml/internal/document"
 	"encoding/csv"
 	"fmt"
-	"log"
 	"os"
 	"strings"
 )
@@ -25,37 +24,38 @@ type IndexCsv struct {
 
 var CsvHeader = []string{"Record", "Title", "File", "URL", "Date", "Part Number", "MD5 Checksum", "Options"}
 
-// UNTESTED: WIP
-func WriteDocumentsToCsv(documents map[string]Document, filePath string) error {
+func WriteDocumentsToCsv(documents map[string]Document, filePath string) (err error) {
 
 	csvFile, err := os.Create(filePath)
-
 	if err != nil {
-		log.Fatalf("CSV file open failed for %s, %v\n", filePath, err)
+		return fmt.Errorf("CSV file open failed for %s: %w", filePath, err)
 	}
-	defer csvFile.Close()
 
-	var csvDocs [][]string
-
-	for _, doc := range documents {
-		csvDocs = append(csvDocs, ConvertDocumentToCsv(doc))
-	}
+	defer func() {
+		closeErr := csvFile.Close()
+		if err == nil && closeErr != nil {
+			err = closeErr
+		}
+	}()
 
 	csvWriter := csv.NewWriter(csvFile)
-	defer csvWriter.Flush()
 
 	err = csvWriter.Write(CsvHeader)
 	if err != nil {
-		fmt.Println("Error writing header to CSV:", err)
-		return err
+		return fmt.Errorf("error writing CSV header: %w", err)
 	}
 
-	for _, rec := range csvDocs {
-		err = csvWriter.Write(rec)
+	for _, doc := range documents {
+		err = csvWriter.Write(ConvertDocumentToCsv(doc))
 		if err != nil {
-			fmt.Println("Error writing record to CSV:", err)
-			return err
+			return fmt.Errorf("error writing CSV record: %w", err)
 		}
+	}
+
+	csvWriter.Flush()
+
+	if err = csvWriter.Error(); err != nil {
+		return fmt.Errorf("error flushing CSV writer: %w", err)
 	}
 
 	return nil
