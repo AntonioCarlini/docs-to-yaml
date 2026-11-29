@@ -582,3 +582,61 @@ func TestReadDocumentsFromCsvSpecialCharacters(t *testing.T) {
 	}
 }
 
+func TestReadDocumentsFromCsvMissingFile(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "missing.csv")
+
+	gotDocuments, err := ReadDocumentsFromCsv(filePath)
+
+	if err == nil {
+		t.Fatal("ReadDocumentsFromCsv() expected error for missing file")
+	}
+
+	if len(gotDocuments) != 0 {
+		t.Errorf("ReadDocumentsFromCsv() = %v, want empty map", gotDocuments)
+	}
+}
+
+func TestReadDocumentsFromCsvShortRecord(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "test.csv")
+
+	file, err := os.Create(filePath)
+	if err != nil {
+		t.Fatalf("Failed to create CSV file: %v", err)
+	}
+
+	csvWriter := csv.NewWriter(file)
+
+	if err := csvWriter.Write(CsvHeadings()); err != nil {
+		t.Fatalf("Failed to write CSV header: %v", err)
+	}
+
+	record := []string{
+		"Doc",
+		"Document 1",
+	}
+
+	if err := csvWriter.Write(record); err != nil {
+		t.Fatalf("Failed to write CSV record: %v", err)
+	}
+
+	csvWriter.Flush()
+
+	if err := csvWriter.Error(); err != nil {
+		t.Fatalf("Failed to flush CSV writer: %v", err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatalf("Failed to close CSV file: %v", err)
+	}
+
+	gotDocuments, err := ReadDocumentsFromCsv(filePath)
+
+	if err == nil {
+		t.Fatal("ReadDocumentsFromCsv() expected error for short record")
+	}
+
+	if len(gotDocuments) != 0 {
+		t.Errorf("ReadDocumentsFromCsv() = %v, want empty map", gotDocuments)
+	}
+}
+
