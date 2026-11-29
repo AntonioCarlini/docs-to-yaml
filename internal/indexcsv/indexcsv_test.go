@@ -318,6 +318,30 @@ func TestReadDocumentsFromCsvHeaderOnly(t *testing.T) {
 	}
 }
 
+func TestReadDocumentsFromCsvEmptyFile(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "test.csv")
+
+	file, err := os.Create(filePath)
+	if err != nil {
+		t.Fatalf("Failed to create CSV file: %v", err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatalf("Failed to close CSV file: %v", err)
+	}
+
+	gotDocuments, err := ReadDocumentsFromCsv(filePath)
+	if err != nil {
+		t.Fatalf("ReadDocumentsFromCsv() error = %v", err)
+	}
+
+	expectedDocuments := map[string]Document{}
+
+	if !reflect.DeepEqual(gotDocuments, expectedDocuments) {
+		t.Errorf("ReadDocumentsFromCsv() = %v, want %v", gotDocuments, expectedDocuments)
+	}
+}
+
 func TestConvertDocumentToCsv(t *testing.T) {
 	tests := []struct {
 		name     string
