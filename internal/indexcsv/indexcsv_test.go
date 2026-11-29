@@ -521,3 +521,64 @@ func TestReadDocumentsFromCsvIgnoresNonDocRecords(t *testing.T) {
 	}
 }
 
+func TestReadDocumentsFromCsvSpecialCharacters(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "test.csv")
+
+	file, err := os.Create(filePath)
+	if err != nil {
+		t.Fatalf("Failed to create CSV file: %v", err)
+	}
+
+	csvWriter := csv.NewWriter(file)
+
+	if err := csvWriter.Write(CsvHeadings()); err != nil {
+		t.Fatalf("Failed to write CSV header: %v", err)
+	}
+
+	record := []string{
+		"Doc",
+		"Document, with comma and \"quotes\"\nand newline",
+		"document1.pdf",
+		"https://example.com/document1.pdf",
+		"2024-01-01",
+		"Part, \"12345\"",
+		"md5_1",
+		"'collection=collection1'",
+	}
+
+	if err := csvWriter.Write(record); err != nil {
+		t.Fatalf("Failed to write CSV record: %v", err)
+	}
+
+	csvWriter.Flush()
+
+	if err := csvWriter.Error(); err != nil {
+		t.Fatalf("Failed to flush CSV writer: %v", err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatalf("Failed to close CSV file: %v", err)
+	}
+
+	expectedDocuments := map[string]Document{
+		"md5_1": {
+			Title:     "Document, with comma and \"quotes\"\nand newline",
+			Filepath:  "document1.pdf",
+			PublicUrl: "https://example.com/document1.pdf",
+			PubDate:   "2024-01-01",
+			PartNum:   "Part, \"12345\"",
+			Md5:       "md5_1",
+			Format:    "PDF",
+		},
+	}
+
+	gotDocuments, err := ReadDocumentsFromCsv(filePath)
+	if err != nil {
+		t.Fatalf("ReadDocumentsFromCsv() error = %v", err)
+	}
+
+	if !reflect.DeepEqual(gotDocuments, expectedDocuments) {
+		t.Errorf("ReadDocumentsFromCsv() = %v, want %v", gotDocuments, expectedDocuments)
+	}
+}
+
