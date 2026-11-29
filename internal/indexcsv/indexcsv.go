@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 )
 
 type Document = document.Document
@@ -96,8 +97,15 @@ func ReadDocumentsFromCsv(filePath string) (map[string]Document, error) {
 		newDocument.PartNum = rec[5]
 		newDocument.Md5 = rec[6]
 
-		// TODO parse rec[7], which contains options, which includes 'collection=XXXX'
-		// newDocument.Collection = ??
+		options := strings.Trim(rec[7], "'")
+
+		for _, option := range strings.Split(options, ";") {
+			key, value, found := strings.Cut(option, "=")
+			if found && key == "collection" {
+				newDocument.Collection = value
+				break
+			}
+		}
 
 		newDocument.Format, err = document.DetermineDocumentFormat(rec[2])
 		if err != nil {

@@ -1,7 +1,8 @@
 package indexcsv
 
 import (
-	"encoding/csv"
+        "docs-to-yaml/internal/document"
+        "encoding/csv"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -227,6 +228,7 @@ func TestReadDocumentsFromCsvSingleDocument(t *testing.T) {
 			PartNum:   "12345",
 			Md5:       "md5_1",
 			Format:    "PDF",
+                        Collection: "collection1",
 		},
 	}
 
@@ -508,6 +510,7 @@ func TestReadDocumentsFromCsvIgnoresNonDocRecords(t *testing.T) {
 			PartNum:   "12345",
 			Md5:       "md5_1",
 			Format:    "PDF",
+                        Collection: "collection1",
 		},
 	}
 
@@ -569,6 +572,7 @@ func TestReadDocumentsFromCsvSpecialCharacters(t *testing.T) {
 			PartNum:   "Part, \"12345\"",
 			Md5:       "md5_1",
 			Format:    "PDF",
+                        Collection: "collection1",
 		},
 	}
 
@@ -690,3 +694,63 @@ func TestReadDocumentsFromCsvInvalidFormat(t *testing.T) {
 	}
 }
 
+func TestReadDocumentsFromCsvCollection(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "test.csv")
+
+	file, err := os.Create(filePath)
+	if err != nil {
+		t.Fatalf("failed to create CSV file: %v", err)
+	}
+
+	writer := csv.NewWriter(file)
+
+	if err := writer.Write(CsvHeadings()); err != nil {
+		t.Fatalf("failed to write CSV header: %v", err)
+	}
+
+	record := []string{
+		"Doc",
+		"Document 1",
+		"document.pdf",
+		"",
+		"",
+		"",
+		"",
+                "'collection=TestCollection'",
+	}
+
+
+	if err := writer.Write(record); err != nil {
+		t.Fatalf("failed to write CSV record: %v", err)
+	}
+
+	writer.Flush()
+
+	if err := writer.Error(); err != nil {
+		t.Fatalf("failed to flush CSV writer: %v", err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatalf("failed to close CSV file: %v", err)
+	}
+
+	gotDocuments, err := ReadDocumentsFromCsv(filePath)
+	if err != nil {
+		t.Fatalf("ReadDocumentsFromCsv() unexpected error: %v", err)
+	}
+
+	wantDocument := Document{
+		Title:      "Document 1",
+		Filepath:   "document.pdf",
+		Format:     "PDF",
+		Collection: "TestCollection",
+	}
+
+	wantDocuments := map[string]Document{
+		document.BuildKeyFromDocument(wantDocument): wantDocument,
+	}
+
+	if !reflect.DeepEqual(gotDocuments, wantDocuments) {
+		t.Errorf("ReadDocumentsFromCsv() = %v, want %v", gotDocuments, wantDocuments)
+	}
+}
