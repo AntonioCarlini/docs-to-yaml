@@ -1,8 +1,8 @@
 package indexcsv
 
 import (
-        "docs-to-yaml/internal/document"
-        "encoding/csv"
+	"docs-to-yaml/internal/document"
+	"encoding/csv"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -156,22 +156,22 @@ func TestWriteDocumentsToCsvEmptyMap(t *testing.T) {
 func TestReadDocumentsFromCsv(t *testing.T) {
 	expectedDocuments := map[string]Document{
 		"md5_1": {
-			Title:      "Document 1",
-			Filepath:   "document1.pdf",
-			PublicUrl:  "https://example.com/document1.pdf",
-			PubDate:    "2024-01-01",
-			PartNum:    "12345",
-			Md5:        "md5_1",
-			Format:     "PDF",
+			Title:     "Document 1",
+			Filepath:  "document1.pdf",
+			PublicUrl: "https://example.com/document1.pdf",
+			PubDate:   "2024-01-01",
+			PartNum:   "12345",
+			Md5:       "md5_1",
+			Format:    "PDF",
 		},
 		"md5_2": {
-			Title:      "Document 2",
-			Filepath:   "document2.pdf",
-			PublicUrl:  "https://example.com/document2.pdf",
-			PubDate:    "2024-02-01",
-			PartNum:    "67890",
-			Md5:        "md5_2",
-			Format:     "PDF",
+			Title:     "Document 2",
+			Filepath:  "document2.pdf",
+			PublicUrl: "https://example.com/document2.pdf",
+			PubDate:   "2024-02-01",
+			PartNum:   "67890",
+			Md5:       "md5_2",
+			Format:    "PDF",
 		},
 	}
 
@@ -221,14 +221,14 @@ func TestReadDocumentsFromCsv(t *testing.T) {
 func TestReadDocumentsFromCsvSingleDocument(t *testing.T) {
 	expectedDocuments := map[string]Document{
 		"md5_1": {
-			Title:     "Document 1",
-			Filepath:  "document1.pdf",
-			PublicUrl: "https://example.com/document1.pdf",
-			PubDate:   "2024-01-01",
-			PartNum:   "12345",
-			Md5:       "md5_1",
-			Format:    "PDF",
-                        Collection: "collection1",
+			Title:      "Document 1",
+			Filepath:   "document1.pdf",
+			PublicUrl:  "https://example.com/document1.pdf",
+			PubDate:    "2024-01-01",
+			PartNum:    "12345",
+			Md5:        "md5_1",
+			Format:     "PDF",
+			Collection: "collection1",
 		},
 	}
 
@@ -348,7 +348,7 @@ func TestConvertDocumentToCsv(t *testing.T) {
 	tests := []struct {
 		name     string
 		document Document
-		expected  []string
+		expected []string
 	}{
 		{
 			name: "fully populated document",
@@ -437,7 +437,6 @@ func TestConvertDocumentToCsv(t *testing.T) {
 	}
 }
 
-
 func TestReadDocumentsFromCsvIgnoresNonDocRecords(t *testing.T) {
 	filePath := filepath.Join(t.TempDir(), "test.csv")
 
@@ -503,14 +502,14 @@ func TestReadDocumentsFromCsvIgnoresNonDocRecords(t *testing.T) {
 
 	expectedDocuments := map[string]Document{
 		"md5_1": {
-			Title:     "Document 1",
-			Filepath:  "document1.pdf",
-			PublicUrl: "https://example.com/document1.pdf",
-			PubDate:   "2024-01-01",
-			PartNum:   "12345",
-			Md5:       "md5_1",
-			Format:    "PDF",
-                        Collection: "collection1",
+			Title:      "Document 1",
+			Filepath:   "document1.pdf",
+			PublicUrl:  "https://example.com/document1.pdf",
+			PubDate:    "2024-01-01",
+			PartNum:    "12345",
+			Md5:        "md5_1",
+			Format:     "PDF",
+			Collection: "collection1",
 		},
 	}
 
@@ -565,14 +564,14 @@ func TestReadDocumentsFromCsvSpecialCharacters(t *testing.T) {
 
 	expectedDocuments := map[string]Document{
 		"md5_1": {
-			Title:     "Document, with comma and \"quotes\"\nand newline",
-			Filepath:  "document1.pdf",
-			PublicUrl: "https://example.com/document1.pdf",
-			PubDate:   "2024-01-01",
-			PartNum:   "Part, \"12345\"",
-			Md5:       "md5_1",
-			Format:    "PDF",
-                        Collection: "collection1",
+			Title:      "Document, with comma and \"quotes\"\nand newline",
+			Filepath:   "document1.pdf",
+			PublicUrl:  "https://example.com/document1.pdf",
+			PubDate:    "2024-01-01",
+			PartNum:    "Part, \"12345\"",
+			Md5:        "md5_1",
+			Format:     "PDF",
+			Collection: "collection1",
 		},
 	}
 
@@ -617,6 +616,11 @@ func TestReadDocumentsFromCsvShortRecord(t *testing.T) {
 	record := []string{
 		"Doc",
 		"Document 1",
+		"document.pdf",
+		"",
+		"",
+		"",
+		"",
 	}
 
 	if err := csvWriter.Write(record); err != nil {
@@ -716,9 +720,8 @@ func TestReadDocumentsFromCsvCollection(t *testing.T) {
 		"",
 		"",
 		"",
-                "'collection=TestCollection'",
+		"'collection=TestCollection'",
 	}
-
 
 	if err := writer.Write(record); err != nil {
 		t.Fatalf("failed to write CSV record: %v", err)

@@ -84,7 +84,7 @@ func ReadDocumentsFromCsv(filePath string) (map[string]Document, error) {
 			continue
 		}
 
-		if len(rec) < 7 {
+		if len(rec) < 8 {
 			return docs, fmt.Errorf("incomplete Doc record in %s: expected at least 7 fields, got %d", filePath, len(rec))
 		}
 
