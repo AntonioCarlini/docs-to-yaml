@@ -60,35 +60,33 @@ func WriteDocumentsToCsv(documents map[string]Document, filePath string) error {
 	return nil
 }
 
-// UNTESTED: WIP
 func ReadDocumentsFromCsv(filePath string) (map[string]Document, error) {
-
 	docs := make(map[string]Document)
-
-	fatal_error_seen := false
 
 	content, err := os.ReadFile(filePath)
 	if err != nil {
-		fmt.Printf("CSV file open failed for %s, %v\n", filePath, err)
-		return docs, nil
+		return docs, fmt.Errorf("CSV file open failed for %s: %w", filePath, err)
 	}
 
-	// Read all the records from the CSV
+	// Read all the records from the CSV.
 	reader := csv.NewReader(bytes.NewReader(content))
+	reader.FieldsPerRecord = -1
+
 	csvRecords, err := reader.ReadAll()
 	if err != nil {
-		fmt.Printf("FATAL: CSV record reading error for %s: %v", filePath, err)
-		return docs, err
+		return docs, fmt.Errorf("CSV record reading error for %s: %w", filePath, err)
 	}
 
-	// The first record must be the header
-	// header := []string{"Record", "Title", "File", "URL", "Date", "Part Number", "MD5 Checksum", "Options"}
-
-	// Every "Doc" record needs to be converted into a Document object
+	// Every "Doc" record needs to be converted into a Document object.
 	for _, rec := range csvRecords {
-		if rec[0] != "Doc" {
+		if len(rec) == 0 || rec[0] != "Doc" {
 			continue
 		}
+
+		if len(rec) < 7 {
+			return docs, fmt.Errorf("incomplete Doc record in %s: expected at least 7 fields, got %d", filePath, len(rec))
+		}
+
 		var newDocument Document
 
 		newDocument.Title = rec[1]
@@ -97,28 +95,17 @@ func ReadDocumentsFromCsv(filePath string) (map[string]Document, error) {
 		newDocument.PubDate = rec[4]
 		newDocument.PartNum = rec[5]
 		newDocument.Md5 = rec[6]
+
 		// TODO parse rec[7], which contains options, which includes 'collection=XXXX'
 		// newDocument.Collection = ??
+
 		newDocument.Format, err = document.DetermineDocumentFormat(rec[2])
 		if err != nil {
-			fmt.Printf("FATAL: CSV record reading error for %s: %v", rec[2], err)
-			fatal_error_seen = true
+			return docs, fmt.Errorf("invalid document format for %s: %w", rec[2], err)
 		}
-		// newDocument.Size = filestats.Size()
-		// newDocument.PdfCreator = pdfMetadata.Creator
-		// newDocument.PdfProducer = pdfMetadata.Producer
-		// newDocument.PdfVersion = pdfMetadata.Format
-		// newDocument.PdfModified = pdfMetadata.Modified
-		// newDocument.Collection = "local-archive"
 
-		// TODO what to do if MD5 not present?
 		key := document.BuildKeyFromDocument(newDocument)
 		docs[key] = newDocument
-
-	}
-
-	if fatal_error_seen {
-		log.Fatal("FATAL: Stopping because of above FATAL error(s)")
 	}
 
 	return docs, nil
