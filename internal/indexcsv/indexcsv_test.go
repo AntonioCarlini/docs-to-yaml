@@ -640,3 +640,53 @@ func TestReadDocumentsFromCsvShortRecord(t *testing.T) {
 	}
 }
 
+func TestReadDocumentsFromCsvInvalidFormat(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "test.csv")
+
+	file, err := os.Create(filePath)
+	if err != nil {
+		t.Fatalf("failed to create CSV file: %v", err)
+	}
+
+	writer := csv.NewWriter(file)
+
+	if err := writer.Write(CsvHeadings()); err != nil {
+		t.Fatalf("failed to write CSV header: %v", err)
+	}
+
+	record := []string{
+		"Doc",
+		"Document 1",
+		"document.xyz",
+		"",
+		"",
+		"",
+		"",
+		"",
+	}
+
+	if err := writer.Write(record); err != nil {
+		t.Fatalf("failed to write CSV record: %v", err)
+	}
+
+	writer.Flush()
+
+	if err := writer.Error(); err != nil {
+		t.Fatalf("failed to flush CSV writer: %v", err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatalf("failed to close CSV file: %v", err)
+	}
+
+	gotDocuments, err := ReadDocumentsFromCsv(filePath)
+
+	if err == nil {
+		t.Fatal("ReadDocumentsFromCsv() expected error for invalid document format")
+	}
+
+	if len(gotDocuments) != 0 {
+		t.Errorf("ReadDocumentsFromCsv() = %v, want empty map", gotDocuments)
+	}
+}
+
