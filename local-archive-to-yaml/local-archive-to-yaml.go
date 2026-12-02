@@ -1138,7 +1138,11 @@ func TidyDocumentTitle(untidyTitle string) string {
 // Start by looking up the filename (path) in the cache and return a pre-computed MD5 sum if found.
 // Otherwise, compute the MD5 sum, add the entry to the cache, mark the cache as dirty and return the computed MD5 sum.
 func CalculateMd5Sum(fsys fs.FS, filenameInCache string, relativePath string, md5Store *persistentstore.Store[string, string], verbose bool) (string, error) {
-	// Lookup the filename (path) in the cache; if found report that as the MD5 sum
+         if filenameInCache == "" {
+             return "", fmt.Errorf("empty filename in MD5 cache key")
+         }
+
+        // Lookup the filename (path) in the cache; if found report that as the MD5 sum
 	if md5, found := md5Store.Lookup(filenameInCache); found {
 		return md5, nil
 	}
