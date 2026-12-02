@@ -232,6 +232,25 @@ func TestCalculateMd5Sum(t *testing.T) {
 		}
 	})
 
+	t.Run("Empty Cache Key", func(t *testing.T) {
+		store := &persistentstore.Store[string, string]{
+			Data: make(map[string]string),
+		}
+
+		_, err := CalculateMd5Sum(mockFS, "", "folder/doc.pdf", store, false)
+		if err == nil {
+			t.Fatal("Expected an error for an empty cache key, but got nil")
+		}
+
+		if _, found := store.Lookup(""); found {
+			t.Error("Empty cache key was added to the store")
+		}
+
+		if store.IsModified() {
+			t.Error("Store was marked as modified")
+		}
+	})
+        
 	t.Run("File Missing Error", func(t *testing.T) {
 		store := &persistentstore.Store[string, string]{
 			Data: make(map[string]string),
