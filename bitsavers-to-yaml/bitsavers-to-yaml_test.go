@@ -518,3 +518,63 @@ func TestCreateBitsaversDocument(t *testing.T) {
 		t.Errorf("PublicUrl = %q, want %q", doc.PublicUrl, expectedURL)
 	}
 }
+
+func TestBuildBitsaversURL(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{
+			name: "ordinary path",
+			path: "dec/manual.pdf",
+			want: "http://bitsavers.org/pdf/dec/manual.pdf",
+		},
+		{
+			name: "space in filename",
+			path: "dec/a b.txt",
+			want: "http://bitsavers.org/pdf/dec/a%20b.txt",
+		},
+		{
+			name: "hash in filename",
+			path: "dec/a#b.txt",
+			want: "http://bitsavers.org/pdf/dec/a%23b.txt",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := buildBitsaversURL(test.path)
+			if got != test.want {
+				t.Errorf("buildBitsaversURL(%q) = %q, want %q",
+					test.path, got, test.want)
+			}
+		})
+	}
+}
+
+func TestFindAcceptablePathsPreservesSpaces(t *testing.T) {
+    content := strings.Join([]string{
+        "2016-11-27 18:28:46 dec/alpha/21064/21064-aa-RISC Microprocessor Preliminary Data Sheet-apr92.pdf",
+        "2016-11-27 18:28:46 dec/alpha/21064/manual.pdf",
+        "2016-11-27 18:28:46 dec/alpha/21064/archive.zip",
+        "2016-11-27 18:28:46 other/vendor/manual.pdf",
+    }, "\n")
+
+    filename := filepath.Join(t.TempDir(), "IndexByDate.txt")
+
+    if err := os.WriteFile(filename, []byte(content), 0600); err != nil {
+        t.Fatalf("failed to write temporary index: %v", err)
+    }
+
+    got := FindAcceptablePaths(filename)
+
+    want := []string{
+        "dec/alpha/21064/21064-aa-RISC Microprocessor Preliminary Data Sheet-apr92.pdf",
+        "dec/alpha/21064/manual.pdf",
+    }
+
+    if !reflect.DeepEqual(got, want) {
+        t.Errorf("FindAcceptablePaths() = %q, want %q", got, want)
+    }
+}

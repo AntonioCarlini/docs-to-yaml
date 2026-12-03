@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+        "net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -130,13 +131,11 @@ func FindAcceptablePaths(filename string) []string {
 	linesAccedpted := 0
 
 	for scanner.Scan() {
-		var parts []string
-		var path string
-		parts = strings.Fields(scanner.Text())
-		if len(parts) < 3 {
-			continue
-		}
-		path = parts[2]
+                line := scanner.Text()
+                if len(line) <= 20 {
+                    continue
+                }
+                path := line[20:]
 		for _, prefix := range dec_prefixes {
 			linesRead += 1
 			if strings.HasPrefix(path, prefix) {
@@ -205,9 +204,19 @@ func CreateBitsaversDocument(path string) Document {
 	newDocument.PdfModified = ""
 	newDocument.Collection = "bitsavers"
 	newDocument.Size = 0
-	newDocument.PublicUrl = bitsavers_prefix + path
+        newDocument.PublicUrl = buildBitsaversURL(path)
 
 	return newDocument
+}
+
+// Build a properly encoded URL from a given string
+func buildBitsaversURL(path string) string {
+	u := url.URL{
+		Scheme: "http",
+		Host:   "bitsavers.org",
+		Path:   "/pdf/" + path,
+	}
+	return u.String()
 }
 
 // Given a list of file paths for documents on bitsavers, this function
@@ -269,7 +278,7 @@ func MakeDocumentsFromPaths(md5File string, documentPaths []string, md5Store *pe
 			}
 		}
 
-		lookup_key := bitsavers_prefix + path
+                lookup_key := buildBitsaversURL(path)
 		md5_store_found := false
 		md5_store_checksum := ""
 		if md5, found := md5Store.Lookup(lookup_key); found {
