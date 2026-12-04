@@ -1,0 +1,217 @@
+# Document
+
+## Overview
+
+The `document` package defines the common data structure used to represent electronic throughout the `docs-to-yaml` project.
+
+It also provides functions for:
+- Determining document formats from filenames.
+- Extracting document properties from file paths.
+- Validating DEC part numbers and publication dates.
+- Generating document keys.
+- Managing document flags.
+- Generating comparison strings.
+- Writing collections of documents to YAML in a consistent order.
+
+## Document structure
+
+The `Document` struct represents the metadata associated with an electronic document.
+
+| Field | Type | Description |
+|---|---|---|
+| `Format` | `string` | File format (PDF, TXT, etc.). |
+| `Size` | `int64` | File size in bytes. |
+| `Md5` | `string` | MD5 checksum of the file. |
+| `Title` | `string` | Document title. |
+| `PubDate` | `string` | Publication date. |
+| `PartNum` | `string` | Manufacturer identifier or part number. |
+| `PdfCreator` | `string` | PDF Creator metadata. |
+| `PdfProducer` | `string` | PDF Producer metadata. |
+| `PdfVersion` | `string` | PDF format version (e.g. PDF-1.2). |
+| `PdfModified` | `string` | PDF modification date. |
+| `Collection` | `string` | Collection from which the document was obtained. |
+| `Filepath` | `string` | Relative file path within the collection. |
+| `PublicUrl` | `string` | URL of a public repository hosting the document. |
+| `Flags` | `string` | Flags indicating metadata assigned by the application. |
+
+The `Collection` field identifies the collection associated with the document. It does not necessarily identify the original publisher or creator.
+
+The `PublicUrl` field identifies a repository hosting the document, which may not be its originator.
+
+### Document flags
+
+The `Flags` field currently recognises three flags:
+
+| Flag | Meaning |
+|---|---|
+| `P` | Part number set by code. |
+| `T` | Title set by code. |
+| `D` | Publication date set by code. |
+
+Flags can be set and cleared using `SetFlags()` and `ClearFlags()`.
+
+Unrecognised flags are ignored.
+
+## Document properties and formats
+
+### DetermineDocumentFormat
+
+```go
+format, err := DetermineDocumentFormat(filename)
+```
+
+Determines the document format from the filename extension.
+
+The extension is converted to uppercase before being checked against the recognised file types.
+
+Some extensions are normalised to a common format:
+
+| Extension | Result |
+|---|---|
+| `.HTM` | `HTML` |
+| `.JPG` | `JPEG` |
+| `.JP2` | `JPEG` |
+| `.TIF` | `TIFF` |
+
+An unrecognised extension results in `"???"` and an error.
+
+### DetermineDocumentPropertiesFromPath
+
+```go
+doc := DetermineDocumentPropertiesFromPath(path, verbose)
+```
+
+Attempts to extract the document format, part number, title and publication date from a file path.
+
+The filename parsing is based on conventions commonly found in technical document repositories for DEC documents. In particular, it assumes that a filename may contain:
+
+- A part number before the first underscore.
+- A title, with underscores separating words.
+- A publication date after the final underscore.
+- A file extension identifying the document format.
+
+Part numbers are validated using `ValidateDecPartNumber()`. If the initial component is not recognised as a valid part number, it is retained as part of the title.
+
+A recognised publication date is removed from the title and stored in `PubDate`.
+
+The function returns a `Document` containing the properties it was able to determine.
+
+## Validation
+
+### ValidateDecPartNumber
+
+```go
+valid := ValidateDecPartNumber(partNumber)
+```
+
+Checks whether a string matches one of the recognised DEC part-number formats.
+
+The validation supports several families of identifiers, including:
+- EK-style identifiers.
+- DEC-style identifiers.
+- MAINDEC identifiers.
+- K-MN identifiers.
+- MP printset identifiers.
+
+The comparison is case-insensitive.
+
+Returns `true` if the supplied string matches a recognised format.
+
+### ValidateDate
+
+```go
+date := ValidateDate(dateString)
+```
+
+Attempts to interpret a date in one of the supported formats:
+
+| Input format | Example | Returned format |
+|---|---|---|
+| `YYYY` | `1979` | `1979` |
+| `YYYYMM` | `197901` | `1979-01` |
+| `mmmYY` | `Jan79` | `1979-01` |
+
+For `YYYY` and `YYYYMM`, the accepted year range is 1960–2023. The month must be between 01 and 12.
+
+For `mmmYY`, the month is an English three-letter abbreviation. Years `00`–`24` are interpreted as 2000–2024; years `25`–`99` are interpreted as 1925–1999.
+
+An empty string is returned if the input cannot be interpreted as a supported date.
+
+## Document identification
+
+### BuildKeyFromDocument
+
+```go
+key := BuildKeyFromDocument(doc)
+```
+
+Generates a key for identifying a document.
+
+The following fields are considered, in order of preference:
+
+1. MD5 checksum, if available.
+2. Part number, with the file extension appended.
+3. Title, with the file extension appended.
+4. File path, as a final fallback.
+
+The file extension is included with the part number or title to distinguish documents that have the same identifier but different file formats.
+
+## Flags and comparison
+
+### SetFlags
+
+```go
+SetFlags(&doc, "PT")
+```
+
+Adds the specified recognised flags to `Document.Flags`.
+
+Existing flags are retained, and duplicate flags are not added.
+
+### ClearFlags
+
+```go
+ClearFlags(&doc, "P")
+```
+
+Removes the specified recognised flags from `Document.Flags`.
+
+### ComparisonString
+
+```go
+comparison := ComparisonString(doc)
+```
+
+Generates a string from selected document properties for use when comparing and ordering documents.
+
+The fields are concatenated in this order:
+
+1. Collection
+2. Title
+3. Part number
+4. File size
+5. File path
+
+## YAML output
+
+### WriteDocumentsMapToOrderedYaml
+
+```go
+err := WriteDocumentsMapToOrderedYaml(documentsMap, outputFilename)
+```
+
+Writes a map of documents to a YAML file.
+
+The input map is keyed by document identifier, typically an MD5 checksum.
+
+Entries are sorted using `ComparisonString()` before being written. This provides a consistent output order rather than relying on Go map iteration order.
+
+Each document is written as a separate YAML mapping entry.
+
+## Testing
+
+Run the package tests from the repository root:
+
+```bash
+go test ./internal/document/
+```
