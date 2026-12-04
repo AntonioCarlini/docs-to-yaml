@@ -74,3 +74,14 @@ _cache/md5.store_ neither used nor updated.
 This program takes a set of YAML files containing document details and produces a CSV file that aggregates all those documents.  
 Not all of the data for each document is written, but title, part number and location information are included.
 
+## Internal Libraries
+
+The `internal/` directory contains shared Go packages used by the applications in this repository.
+
+| Package | Description |
+|---|---|
+| `cachecheck` | TBD |
+| `document` | TBD |
+| `indexcsv` | TBD |
+| `pdfmetadata` | TBD |
+| `persistentstore` | Provides a generic persistent key/value store, loading data from and saving data to YAML files. Used to maintain information such as MD5 checksums and file sizes between executions. See [internal/persistentstore/README.md](internal/persistentstore/README.md) for details. |
