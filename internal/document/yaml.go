@@ -113,6 +113,12 @@ func WriteDocumentGroupsToYaml(groups DocumentGroupsMap, filename string) error 
 		keys = append(keys, key)
 	}
 
+	for _, key := range keys {
+		if len(groups[key].Documents) == 0 {
+			return fmt.Errorf("document group %q contains no documents", key)
+		}
+	}
+
 	// Order groups by the ComparisonString of their first document.
 	sort.Slice(keys, func(i, j int) bool {
 		return ComparisonString(groups[keys[i]].Documents[0]) <
@@ -123,10 +129,6 @@ func WriteDocumentGroupsToYaml(groups DocumentGroupsMap, filename string) error 
 
 	for _, key := range keys {
 		group := groups[key]
-
-		if len(group.Documents) == 0 {
-			return fmt.Errorf("document group %q contains no documents", key)
-		}
 
 		// Reconstruct the group to check its MD5 and document consistency.
 		checkedGroup, err := NewDocumentGroup(group.Documents[0])

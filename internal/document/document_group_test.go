@@ -1,4 +1,3 @@
-
 package document
 
 import "testing"
@@ -46,10 +45,10 @@ func TestNewDocumentGroup(t *testing.T) {
 
 func TestDocumentGroupAdd(t *testing.T) {
 	tests := []struct {
-		name    string
+		name     string
 		groupMd5 string
-		docMd5  string
-		wantErr bool
+		docMd5   string
+		wantErr  bool
 	}{
 		{"Matching MD5", testMd5, testMd5, false},
 		{"Different MD5", testMd5, "abcdef0123456789abcdef0123456789", true},

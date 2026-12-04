@@ -236,3 +236,34 @@ func TestReadDocumentGroupsFromYamlFileNotFound(t *testing.T) {
 		t.Fatal("ReadDocumentGroupsFromYaml() succeeded, want error")
 	}
 }
+
+func TestWriteDocumentGroupsToYamlEmptyGroup(t *testing.T) {
+	doc := Document{
+		Md5:   "",
+		Title: "Valid document",
+	}
+
+	validGroup, err := NewDocumentGroup(doc)
+	if err != nil {
+		t.Fatalf("failed to create valid group: %v", err)
+	}
+
+	groups := DocumentGroupsMap{
+		"empty": {
+			Md5:       "",
+			Documents: []Document{},
+		},
+		"valid": *validGroup,
+	}
+
+	filename := filepath.Join(t.TempDir(), "empty.yaml")
+
+	err = WriteDocumentGroupsToYaml(groups, filename)
+	if err == nil {
+		t.Fatal("expected an error for an empty document group")
+	}
+
+	if !strings.Contains(err.Error(), `document group "empty" contains no documents`) {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
