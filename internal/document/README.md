@@ -1,3 +1,5 @@
+
+
 # Document
 
 ## Overview
@@ -11,7 +13,7 @@ It also provides functions for:
 - Generating document keys.
 - Managing document flags.
 - Generating comparison strings.
-- Writing collections of documents to YAML in a consistent order.
+- Reading and writing individual documents and document groups in YAML.
 
 The package provides two related structures:
 
@@ -245,7 +247,83 @@ The fields are concatenated in this order:
 4. File size
 5. File path
 
-## YAML output
+## YAML input and output
+
+The package provides functions for reading and writing YAML files containing either individual documents or groups of documents.
+
+### DocumentsMap
+
+`DocumentsMap` is a map of document identifiers to individual `Document` values.
+
+```go
+type DocumentsMap map[string]Document
+```
+
+#### ReadDocumentsFromYaml
+
+```go
+documents, err := ReadDocumentsFromYaml(filename)
+```
+
+Reads a YAML file containing a map of individual documents.
+
+#### WriteDocumentsToYaml
+
+```go
+err := WriteDocumentsToYaml(documents, filename)
+```
+
+Writes a map of individual documents to a YAML file.
+
+Entries are sorted using `ComparisonString()` before being written, providing a consistent output order rather than relying on Go map iteration order.
+
+### DocumentGroupsMap
+
+`DocumentGroupsMap` is a map of document identifiers to `DocumentGroup` values.
+
+```go
+type DocumentGroupsMap map[string]DocumentGroup
+```
+
+The YAML representation uses a sequence of individual documents for each group. The `DocumentGroup` structure itself is not written to YAML.
+
+For example:
+
+```yaml
+<md5>:
+  - format: PDF
+    md5: <md5>
+    title: Example document
+    filepath: first/location.pdf
+  - format: PDF
+    md5: <md5>
+    title: Example document
+    filepath: second/location.pdf
+```
+
+Each document retains its own metadata, including its MD5 checksum.
+
+#### ReadDocumentGroupsFromYaml
+
+```go
+groups, err := ReadDocumentGroupsFromYaml(filename)
+```
+
+Reads a YAML file containing groups of documents.
+
+Each group is reconstructed as a `DocumentGroup`. The group constructor and `Add()` method are used to validate the MD5 checksums and ensure that all documents in a group have matching checksums.
+
+#### WriteDocumentGroupsToYaml
+
+```go
+err := WriteDocumentGroupsToYaml(groups, filename)
+```
+
+Writes a map of document groups to a YAML file.
+
+Groups are sorted using the `ComparisonString()` of their first document. The order of documents within each group is preserved.
+
+Groups are validated before being written.
 
 ### WriteDocumentsMapToOrderedYaml
 
@@ -253,13 +331,9 @@ The fields are concatenated in this order:
 err := WriteDocumentsMapToOrderedYaml(documentsMap, outputFilename)
 ```
 
-Writes a map of documents to a YAML file.
+**Deprecated:** This function is retained for compatibility with existing code. It delegates to `WriteDocumentsToYaml()`.
 
-The input map is keyed by document identifier, typically an MD5 checksum.
-
-Entries are sorted using `ComparisonString()` before being written. This provides a consistent output order rather than relying on Go map iteration order.
-
-Each document is written as a separate YAML mapping entry.
+New code should use `WriteDocumentsToYaml()` instead. This function and its documentation can be removed when compatibility with existing callers is no longer required.
 
 ## Testing
 
@@ -268,3 +342,4 @@ Run the package tests from the repository root:
 ```bash
 go test ./internal/document/
 ```
+
