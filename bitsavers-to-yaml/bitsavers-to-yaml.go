@@ -78,17 +78,14 @@ func main() {
 
 	docs = FindAcceptablePaths(bitsavers_index_filename)
 
-	// We want to produce a map of unique documents.
-	// If an MD5 is present, that's enough to guarantee uniqueness.
-	// If no MD5 is present, use the part number
-	// If no part number is present, use the title
-	// Look for duplicate (non-empty) MD5 values
-
-	documentsMap := MakeDocumentsFromPaths(bitsavers_md5_filename, docs, md5Store, verbose)
-
-	// Write the output YAML file
-	err = document.WriteDocumentsMapToOrderedYaml(documentsMap, *output_file)
+	// Create groups of documents, retaining all copies with matching MD5 checksums.
+	documentGroups, err := MakeDocumentsFromPaths(bitsavers_md5_filename, docs, md5Store, verbose)
 	if err != nil {
+		log.Fatal("Failed to create document groups: ", err)
+	}
+
+	// Write the document groups to YAML.
+	if err := document.WriteDocumentGroupsToYaml(documentGroups, *output_file); err != nil {
 		log.Fatal("Failed YAML write: ", err)
 	}
 }
@@ -219,18 +216,21 @@ func buildBitsaversURL(path string) string {
 	return u.String()
 }
 
-// Given a list of file paths for documents on bitsavers, this function
-// analyses each path and turns it into a Document struct.
+// Given a list of file paths for documents on Bitsavers, this function
+// analyses each path and turns it into a DocumentGroup.
 //
-// If the file path appears in the available MD5 data file, then that MD5 is used in the Document.
-func MakeDocumentsFromPaths(md5File string, documentPaths []string, md5Store *persistentstore.Store[string, string], verbose bool) map[string]Document {
+// Documents with the same valid MD5 checksum are added to the same group.
+// Documents without an MD5 checksum are placed in separate singleton groups.
+func MakeDocumentsFromPaths(md5File string, documentPaths []string, md5Store *persistentstore.Store[string, string], verbose bool) (document.DocumentGroupsMap, error) {
 	droppedDocument := 0
-	duplicateKey := 0
+	additionalCopies := 0
 
-	documentsMap := make(map[string]Document)
+	documentGroups := make(document.DocumentGroupsMap)
+
 	for _, path := range documentPaths {
-		if strings.HasPrefix(path, "dec/pdp11/microfiche/Diagnostic_Program_Listings/") || strings.HasPrefix(path, "dec/vax/microfiche/vms-source-listings/") {
-			droppedDocument += 1
+		if strings.HasPrefix(path, "dec/pdp11/microfiche/Diagnostic_Program_Listings/") ||
+			strings.HasPrefix(path, "dec/vax/microfiche/vms-source-listings/") {
+			droppedDocument++
 			continue
 		}
 
@@ -238,9 +238,9 @@ func MakeDocumentsFromPaths(md5File string, documentPaths []string, md5Store *pe
 		filename := filepath.Base(path)
 
 		fileType := strings.ToUpper(filepath.Ext(path))
-		newDocument.Format = fileType[1:] // filepath.Ext returns a string that starts with a "." but that's not wanted in the Document.Format field
+		newDocument.Format = fileType[1:]
 
-		// Remove the file type from the filename to leave something that makes up a provisional title
+		// Remove the file type from the filename to leave something that makes up a provisional title.
 		filename = filename[:len(filename)-len(fileType)]
 
 		// The part number is the first part of the filename, up to the first underscore ("_"), if any.
@@ -250,13 +250,18 @@ func MakeDocumentsFromPaths(md5File string, documentPaths []string, md5Store *pe
 			newDocument.PartNum = part_num
 			newDocument.Title = title
 		} else {
-			// If no "_" found, there is no part number and the whole filename is the title
+			// If no "_" found, there is no part number and the whole filename is the title.
 			newDocument.PartNum = ""
 			newDocument.Title = filename
 		}
 
-		// If the title ends with a three letter month abbreviation (the first letter capitalised) and a plausible two digit year, then pull that out as a publication date.
-		var monthNames = map[string]string{"Jan": "01", "Feb": "02", "Mar": "03", "Apr": "04", "May": "05", "Jun": "06", "Jul": "07", "Aug": "08", "Sep": "09", "Oct": "10", "Nov": "11", "Dec": "12"}
+		// If the title ends with a three-letter month abbreviation and a plausible two-digit year,
+		// pull that out as a publication date.
+		var monthNames = map[string]string{
+			"Jan": "01", "Feb": "02", "Mar": "03", "Apr": "04",
+			"May": "05", "Jun": "06", "Jul": "07", "Aug": "08",
+			"Sep": "09", "Oct": "10", "Nov": "11", "Dec": "12",
+		}
 
 		titleLength := len(newDocument.Title)
 
@@ -265,59 +270,90 @@ func MakeDocumentsFromPaths(md5File string, documentPaths []string, md5Store *pe
 				possibleMonth := newDocument.Title[titleLength-5 : titleLength-2]
 				possibleYear := newDocument.Title[titleLength-2 : titleLength]
 				if monthNumber, ok := monthNames[possibleMonth]; ok {
-					newDocument.Title = newDocument.Title[0 : titleLength-6]
+					newDocument.Title = newDocument.Title[:titleLength-6]
 					newDocument.PubDate = "19" + possibleYear + "-" + monthNumber
-					// fmt.Printf("DATE SEEN:  DATE:[%10s] TL:[%s] %d %s\n", newDocument.PubDate, newDocument.Title, titleLength, possibleMonth)
-				} else {
-					if verbose {
-						fmt.Printf("NO DATE:    DATE:[%10s] TL:[%s] M:[%s]\n", newDocument.PubDate, newDocument.Title, possibleMonth)
-					}
+				} else if verbose {
+					fmt.Printf("NO DATE:    DATE:[%10s] TL:[%s] M:[%s]\n",
+						newDocument.PubDate, newDocument.Title, possibleMonth)
 				}
-			} else {
-				// fmt.Printf("No procesing: saw [%s] in [%s] %d\n", string(newDocument.Title[titleLength-6]), newDocument.Title, titleLength)
 			}
 		}
 
-		lookup_key := buildBitsaversURL(path)
-		md5_store_found := false
-		md5_store_checksum := ""
-		if md5, found := md5Store.Lookup(lookup_key); found {
+		lookupKey := buildBitsaversURL(path)
+		md5Checksum, md5Found := md5Store.Lookup(lookupKey)
+
+		if md5Found && md5Checksum != "" {
 			if verbose {
-				fmt.Printf("MD5 Store: Found %s for %s\n", md5, filename)
+				fmt.Printf("MD5 Store: Found %s for %s\n", md5Checksum, filename)
 			}
-			md5_store_checksum = md5
-			md5_store_found = true
-		}
 
-		key := "bitsavers@" + path
-		if md5_store_found {
-			key = md5_store_checksum
-			newDocument.Md5 = md5_store_checksum
-		} else {
-			if part_num_found {
-				newDocument.Md5 = "PART: " + newDocument.PartNum
+			newDocument.Md5 = md5Checksum
+
+			group, exists := documentGroups[md5Checksum]
+			if exists {
+				if err := group.Add(newDocument); err != nil {
+					return nil, fmt.Errorf(
+						"failed to add Bitsavers document %q to MD5 group %q: %w",
+						path, md5Checksum, err,
+					)
+				}
+				documentGroups[md5Checksum] = group
+				additionalCopies++
 			} else {
-				newDocument.Md5 = "TITLE: " + newDocument.Title
+				group, err := document.NewDocumentGroup(newDocument)
+				if err != nil {
+					return nil, fmt.Errorf(
+						"failed to create MD5 group for Bitsavers document %q: %w",
+						path, err,
+					)
+				}
+				documentGroups[md5Checksum] = *group
 			}
-			key = newDocument.Md5 // FIX: Update the map key so deduplication works!
-			fmt.Println("entry without MD5:    ", path)
+
+			continue
 		}
 
-		if _, exists := documentsMap[key]; exists {
-			duplicateKey += 1
-			fmt.Printf("Duplicate key: [%s] (existing = %v\n", key, documentsMap[key])
-			continue // Skip adding this document so we keep the first one found
+		// No MD5 is available. Keep Document.Md5 empty and create
+		// a unique singleton group using the part number or title as its key.
+		fallbackKey := "TITLE: " + newDocument.Title
+		if part_num_found {
+			fallbackKey = "PART: " + newDocument.PartNum
 		}
-		documentsMap[key] = newDocument
+
+		key := fallbackKey
+		for suffix := 2; ; suffix++ {
+			if _, exists := documentGroups[key]; !exists {
+				break
+			}
+			key = fmt.Sprintf("%s (%d)", fallbackKey, suffix)
+		}
+
+		if verbose {
+			fmt.Printf("Entry without MD5: %s (group key: %s)\n", path, key)
+		}
+
+		group, err := document.NewDocumentGroup(newDocument)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"failed to create singleton group for Bitsavers document %q: %w",
+				path, err,
+			)
+		}
+		documentGroups[key] = *group
 	}
 
 	if verbose {
+		documentCount := 0
+		for _, group := range documentGroups {
+			documentCount += len(group.Documents)
+		}
+
 		fmt.Printf("Given documents              %7d lines\n", len(documentPaths))
 		fmt.Printf("Rejected documents           %7d lines\n", droppedDocument)
-		fmt.Printf("Duplicate keys               %7d lines\n", duplicateKey)
-		fmt.Printf("Expected documents           %7d lines\n", len(documentPaths)-droppedDocument-duplicateKey)
-		fmt.Printf("Final documents              %7d lines\n", len(documentsMap))
+		fmt.Printf("Additional copies grouped    %7d lines\n", additionalCopies)
+		fmt.Printf("Final document groups        %7d groups\n", len(documentGroups))
+		fmt.Printf("Final documents              %7d documents\n", documentCount)
 	}
 
-	return documentsMap
+	return documentGroups, nil
 }

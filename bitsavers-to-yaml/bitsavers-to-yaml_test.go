@@ -189,83 +189,104 @@ bad line
 // ----------------------------------------------------------------------
 
 func TestMakeDocumentsFromPaths(t *testing.T) {
-	// Helper to create a simple document with expected fields
+	// Helper to create a simple document with expected fields.
 	makeDoc := func(path, format, partNum, title, pubDate, md5 string) Document {
 		return Document{
-			Md5:         md5,
-			PubDate:     pubDate,
-			PdfCreator:  "",
-			PdfProducer: "",
-			PdfVersion:  "",
-			PdfModified: "",
-			Collection:  "bitsavers",
-			Size:        0,
-			PublicUrl:   bitsavers_prefix + path,
-			Format:      format,
-			PartNum:     partNum,
-			Title:       title,
+			Md5:        md5,
+			PubDate:    pubDate,
+			Collection: "bitsavers",
+			Size:       0,
+			PublicUrl:  bitsavers_prefix + path,
+			Format:     format,
+			PartNum:    partNum,
+			Title:      title,
 		}
 	}
 
+	// Helper to create an expected document group.
+	makeGroup := func(docs ...Document) document.DocumentGroup {
+		group, err := document.NewDocumentGroup(docs[0])
+		if err != nil {
+			t.Fatalf("failed to create expected document group: %v", err)
+		}
+
+		for _, doc := range docs[1:] {
+			if err := group.Add(doc); err != nil {
+				t.Fatalf("failed to add expected document to group: %v", err)
+			}
+		}
+
+		return *group
+	}
+
 	tests := []struct {
-		name              string
-		md5Entries        map[string]string // key: full URL, value: MD5
-		documentPaths     []string
-		expectedMapSize   int
-		expectedDuplicate int                 // we can capture output, but just check final map size and keys?
-		expectedDropped   int                 // droppedDocument count printed, but we can't capture easily; instead verify keys not present
-		expectedDocuments map[string]Document // key as used in map
+		name               string
+		md5Entries         map[string]string
+		documentPaths      []string
+		expectedGroupCount int
+		expectedGroups     document.DocumentGroupsMap
 	}{
 		{
-			name:            "basic parsing - part number and title",
-			md5Entries:      map[string]string{},
-			documentPaths:   []string{"dec/part123_title.pdf"},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"PART: part123": makeDoc("dec/part123_title.pdf", "PDF", "part123", "title", "", "PART: part123"),
+			name:               "basic parsing - part number and title",
+			documentPaths:      []string{"dec/part123_title.pdf"},
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"PART: part123": makeGroup(
+					makeDoc("dec/part123_title.pdf", "PDF", "part123", "title", "", ""),
+				),
 			},
 		},
 		{
-			name:            "no part number",
-			documentPaths:   []string{"dec/simple-document.pdf"},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"TITLE: simple-document": makeDoc("dec/simple-document.pdf", "PDF", "", "simple-document", "", "TITLE: simple-document"),
+			name:               "no part number",
+			documentPaths:      []string{"dec/simple-document.pdf"},
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"TITLE: simple-document": makeGroup(
+					makeDoc("dec/simple-document.pdf", "PDF", "", "simple-document", "", ""),
+				),
 			},
 		},
 		{
-			name:            "extract date from title",
-			documentPaths:   []string{"dec/part123_title_Dec91.pdf"},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"PART: part123": makeDoc("dec/part123_title_Dec91.pdf", "PDF", "part123", "title", "1991-12", "PART: part123"),
+			name:               "extract date from title",
+			documentPaths:      []string{"dec/part123_title_Dec91.pdf"},
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"PART: part123": makeGroup(
+					makeDoc("dec/part123_title_Dec91.pdf", "PDF", "part123", "title", "1991-12", ""),
+				),
 			},
 		},
 		{
-			name:            "date not recognized because month not valid",
-			documentPaths:   []string{"dec/part123_title_Xxx91.pdf"},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"PART: part123": makeDoc("dec/part123_title_Xxx91.pdf", "PDF", "part123", "title_Xxx91", "", "PART: part123"),
+			name:               "date not recognized because month not valid",
+			documentPaths:      []string{"dec/part123_title_Xxx91.pdf"},
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"PART: part123": makeGroup(
+					makeDoc("dec/part123_title_Xxx91.pdf", "PDF", "part123", "title_Xxx91", "", ""),
+				),
 			},
 		},
 		{
-			name:            "format derived from extension",
-			documentPaths:   []string{"dec/part123_title.txt"},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"PART: part123": makeDoc("dec/part123_title.txt", "TXT", "part123", "title", "", "PART: part123"),
+			name:               "format derived from extension",
+			documentPaths:      []string{"dec/part123_title.txt"},
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"PART: part123": makeGroup(
+					makeDoc("dec/part123_title.txt", "TXT", "part123", "title", "", ""),
+				),
 			},
 		},
 		{
 			name: "MD5 lookup success",
 			md5Entries: map[string]string{
-				bitsavers_prefix + "dec/known.pdf": "abcdef1234567890",
+				bitsavers_prefix + "dec/known.pdf": "abcdef1234567890abcdef1234567890",
 			},
-			documentPaths:   []string{"dec/known.pdf"},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"abcdef1234567890": makeDoc("dec/known.pdf", "PDF", "", "known", "", "abcdef1234567890"),
+			documentPaths:      []string{"dec/known.pdf"},
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"abcdef1234567890abcdef1234567890": makeGroup(
+					makeDoc("dec/known.pdf", "PDF", "", "known", "", "abcdef1234567890abcdef1234567890"),
+				),
 			},
 		},
 		{
@@ -275,94 +296,136 @@ func TestMakeDocumentsFromPaths(t *testing.T) {
 				"dec/vax/microfiche/vms-source-listings/bad.txt",
 				"dec/good.pdf",
 			},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"TITLE: good": makeDoc("dec/good.pdf", "PDF", "", "good", "", "TITLE: good"),
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"TITLE: good": makeGroup(
+					makeDoc("dec/good.pdf", "PDF", "", "good", "", ""),
+				),
 			},
 		},
 		{
-			name: "duplicate key handling (same MD5)",
+			name: "matching MD5 groups retain both copies",
 			md5Entries: map[string]string{
-				bitsavers_prefix + "dec/dup1.pdf": "sameMD5",
-				bitsavers_prefix + "dec/dup2.pdf": "sameMD5",
+				bitsavers_prefix + "dec/dup1.pdf": "abcdef1234567890abcdef1234567890",
+				bitsavers_prefix + "dec/dup2.pdf": "abcdef1234567890abcdef1234567890",
 			},
-			documentPaths:   []string{"dec/dup1.pdf", "dec/dup2.pdf"},
-			expectedMapSize: 1, // one entry because key is MD5 and duplicates collapse
-			expectedDocuments: map[string]Document{
-				"sameMD5": makeDoc("dec/dup1.pdf", "PDF", "", "dup1", "", "sameMD5"),
+			documentPaths: []string{
+				"dec/dup1.pdf",
+				"dec/dup2.pdf",
+			},
+			expectedGroupCount: 1,
+			expectedGroups: document.DocumentGroupsMap{
+				"abcdef1234567890abcdef1234567890": makeGroup(
+					makeDoc("dec/dup1.pdf", "PDF", "", "dup1", "", "abcdef1234567890abcdef1234567890"),
+					makeDoc("dec/dup2.pdf", "PDF", "", "dup2", "", "abcdef1234567890abcdef1234567890"),
+				),
 			},
 		},
 		{
-			name: "duplicate key handling (same dummy key by part number)",
+			name: "same fallback part number creates separate groups",
 			documentPaths: []string{
 				"dec/part123_title1.pdf",
 				"dec/part123_title2.pdf",
 			},
-			expectedMapSize: 1, // same PartNum, dummy key "PART: part123"
-			expectedDocuments: map[string]Document{
-				"PART: part123": makeDoc("dec/part123_title1.pdf", "PDF", "part123", "title1", "", "PART: part123"),
+			expectedGroupCount: 2,
+			expectedGroups: document.DocumentGroupsMap{
+				"PART: part123": makeGroup(
+					makeDoc("dec/part123_title1.pdf", "PDF", "part123", "title1", "", ""),
+				),
+				"PART: part123 (2)": makeGroup(
+					makeDoc("dec/part123_title2.pdf", "PDF", "part123", "title2", "", ""),
+				),
 			},
 		},
 		{
-			name: "duplicate key handling (same dummy key by title when no part number)",
+			name: "same fallback title creates separate groups",
 			documentPaths: []string{
 				"dec/sametitle.pdf",
-				"dec/sametitle.pdf", // same path, duplicate
+				"dec/sametitle.pdf",
 			},
-			expectedMapSize: 1,
-			expectedDocuments: map[string]Document{
-				"TITLE: sametitle": makeDoc("dec/sametitle.pdf", "PDF", "", "sametitle", "", "TITLE: sametitle"),
+			expectedGroupCount: 2,
+			expectedGroups: document.DocumentGroupsMap{
+				"TITLE: sametitle": makeGroup(
+					makeDoc("dec/sametitle.pdf", "PDF", "", "sametitle", "", ""),
+				),
+				"TITLE: sametitle (2)": makeGroup(
+					makeDoc("dec/sametitle.pdf", "PDF", "", "sametitle", "", ""),
+				),
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create mock MD5 store
 			md5Store := createTestMD5Store(t, tt.md5Entries)
 
-			// Capture stdout to avoid cluttering test output, but we can also discard
+			// Capture stdout to avoid cluttering test output.
 			oldStdout := os.Stdout
 			_, w, _ := os.Pipe()
 			os.Stdout = w
 
-			docsMap := MakeDocumentsFromPaths("", tt.documentPaths, md5Store, false)
+			groups, err := MakeDocumentsFromPaths("", tt.documentPaths, md5Store, false)
 
 			w.Close()
 			os.Stdout = oldStdout
 
-			if len(docsMap) != tt.expectedMapSize {
-				t.Errorf("Map size = %d, want %d", len(docsMap), tt.expectedMapSize)
+			if err != nil {
+				t.Fatalf("MakeDocumentsFromPaths() returned an error: %v", err)
 			}
 
-			// Verify each expected document exists with correct fields
-			for key, expectedDoc := range tt.expectedDocuments {
-				actualDoc, ok := docsMap[key]
+			if len(groups) != tt.expectedGroupCount {
+				t.Errorf("Group count = %d, want %d", len(groups), tt.expectedGroupCount)
+			}
+
+			for key, expectedGroup := range tt.expectedGroups {
+				actualGroup, ok := groups[key]
 				if !ok {
-					t.Errorf("Expected key %q not found in map", key)
+					t.Errorf("Expected group key %q not found", key)
 					continue
 				}
-				// Compare relevant fields (ignore PdfCreator, Producer, etc.)
-				if actualDoc.Md5 != expectedDoc.Md5 {
-					t.Errorf("Md5 mismatch for key %q: got %q, want %q", key, actualDoc.Md5, expectedDoc.Md5)
+
+				if actualGroup.Md5 != expectedGroup.Md5 {
+					t.Errorf("MD5 mismatch for group %q: got %q, want %q",
+						key, actualGroup.Md5, expectedGroup.Md5)
 				}
-				if actualDoc.PubDate != expectedDoc.PubDate {
-					t.Errorf("PubDate mismatch for key %q: got %q, want %q", key, actualDoc.PubDate, expectedDoc.PubDate)
+
+				if len(actualGroup.Documents) != len(expectedGroup.Documents) {
+					t.Errorf("Document count for group %q = %d, want %d",
+						key, len(actualGroup.Documents), len(expectedGroup.Documents))
+					continue
 				}
-				if actualDoc.Collection != expectedDoc.Collection {
-					t.Errorf("Collection mismatch: got %q, want %q", actualDoc.Collection, expectedDoc.Collection)
-				}
-				if actualDoc.PublicUrl != expectedDoc.PublicUrl {
-					t.Errorf("PublicUrl mismatch: got %q, want %q", actualDoc.PublicUrl, expectedDoc.PublicUrl)
-				}
-				if actualDoc.Format != expectedDoc.Format {
-					t.Errorf("Format mismatch: got %q, want %q", actualDoc.Format, expectedDoc.Format)
-				}
-				if actualDoc.PartNum != expectedDoc.PartNum {
-					t.Errorf("PartNum mismatch: got %q, want %q", actualDoc.PartNum, expectedDoc.PartNum)
-				}
-				if actualDoc.Title != expectedDoc.Title {
-					t.Errorf("Title mismatch: got %q, want %q", actualDoc.Title, expectedDoc.Title)
+
+				for i, expectedDoc := range expectedGroup.Documents {
+					actualDoc := actualGroup.Documents[i]
+
+					if actualDoc.Md5 != expectedDoc.Md5 {
+						t.Errorf("Document %d in group %q: MD5 = %q, want %q",
+							i, key, actualDoc.Md5, expectedDoc.Md5)
+					}
+					if actualDoc.PubDate != expectedDoc.PubDate {
+						t.Errorf("Document %d in group %q: PubDate = %q, want %q",
+							i, key, actualDoc.PubDate, expectedDoc.PubDate)
+					}
+					if actualDoc.Collection != expectedDoc.Collection {
+						t.Errorf("Document %d in group %q: Collection = %q, want %q",
+							i, key, actualDoc.Collection, expectedDoc.Collection)
+					}
+					if actualDoc.PublicUrl != expectedDoc.PublicUrl {
+						t.Errorf("Document %d in group %q: PublicUrl = %q, want %q",
+							i, key, actualDoc.PublicUrl, expectedDoc.PublicUrl)
+					}
+					if actualDoc.Format != expectedDoc.Format {
+						t.Errorf("Document %d in group %q: Format = %q, want %q",
+							i, key, actualDoc.Format, expectedDoc.Format)
+					}
+					if actualDoc.PartNum != expectedDoc.PartNum {
+						t.Errorf("Document %d in group %q: PartNum = %q, want %q",
+							i, key, actualDoc.PartNum, expectedDoc.PartNum)
+					}
+					if actualDoc.Title != expectedDoc.Title {
+						t.Errorf("Document %d in group %q: Title = %q, want %q",
+							i, key, actualDoc.Title, expectedDoc.Title)
+					}
 				}
 			}
 		})
@@ -374,7 +437,7 @@ func TestMakeDocumentsFromPaths(t *testing.T) {
 // ----------------------------------------------------------------------
 
 func TestIntegration(t *testing.T) {
-	// Prepare a temporary directory for output
+	// Prepare a temporary directory for output.
 	tmpDir, err := os.MkdirTemp("", "bitsavers-test-*")
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
@@ -392,16 +455,19 @@ func TestIntegration(t *testing.T) {
 	indexFile := createTempFile(t, indexContent)
 	defer os.Remove(indexFile)
 
-	md5Content := `abcdef1234567890  dec/known_md5.pdf
-1111111111111111  dec/dup1.pdf
-1111111111111111  dec/dup2.pdf
+	knownMD5 := "abcdef1234567890abcdef1234567890"
+	duplicateMD5 := "11111111111111111111111111111111"
+
+	md5Content := knownMD5 + `  dec/known_md5.pdf
+` + duplicateMD5 + `  dec/dup1.pdf
+` + duplicateMD5 + `  dec/dup2.pdf
 `
 	md5File := createTempFile(t, md5Content)
 	defer os.Remove(md5File)
 
 	outputYAML := filepath.Join(tmpDir, "output.yaml")
 
-	// Step 1: Find acceptable paths
+	// Step 1: Find acceptable paths.
 	paths := FindAcceptablePaths(indexFile)
 	expectedPaths := []string{
 		"dec/dup1.pdf",
@@ -415,7 +481,7 @@ func TestIntegration(t *testing.T) {
 		t.Errorf("FindAcceptablePaths returned %v, want %v", paths, expectedPaths)
 	}
 
-	// Step 2: Load MD5 store
+	// Step 2: Load MD5 store.
 	md5Store := &persistentstore.Store[string, string]{
 		Data: make(map[string]string),
 	}
@@ -441,35 +507,75 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("error scanning md5 data: %v", err)
 	}
 
-	// Step 3: Build documents map
-	docsMap := MakeDocumentsFromPaths("", paths, md5Store, false)
-
-	expectedDocCount := 4
-	if len(docsMap) != expectedDocCount {
-		t.Errorf("Documents map size = %d, want %d", len(docsMap), expectedDocCount)
-	}
-
-	// Step 4: Write YAML
-	err = document.WriteDocumentsMapToOrderedYaml(docsMap, outputYAML)
+	// Step 3: Build document groups.
+	groups, err := MakeDocumentsFromPaths("", paths, md5Store, false)
 	if err != nil {
-		t.Fatalf("WriteDocumentsMapToOrderedYaml failed: %v", err)
+		t.Fatalf("MakeDocumentsFromPaths failed: %v", err)
 	}
 
-	// Step 5: Read back and verify content
+	expectedGroupCount := 4
+	if len(groups) != expectedGroupCount {
+		t.Errorf("Document group count = %d, want %d", len(groups), expectedGroupCount)
+	}
+
+	expectedDocumentCount := 5
+	actualDocumentCount := 0
+	for _, group := range groups {
+		actualDocumentCount += len(group.Documents)
+	}
+	if actualDocumentCount != expectedDocumentCount {
+		t.Errorf("Document count = %d, want %d", actualDocumentCount, expectedDocumentCount)
+	}
+
+	// Check that both documents with the same MD5 have been retained.
+	duplicateGroup, ok := groups[duplicateMD5]
+	if !ok {
+		t.Fatalf("expected group with MD5 %q not found", duplicateMD5)
+	}
+	if len(duplicateGroup.Documents) != 2 {
+		t.Errorf("Duplicate MD5 group contains %d documents, want 2",
+			len(duplicateGroup.Documents))
+	}
+
+	// Check that the document without an MD5 has an empty MD5 field.
+	partGroup, ok := groups["PART: part123"]
+	if !ok {
+		t.Fatal("expected fallback group PART: part123 not found")
+	}
+	if len(partGroup.Documents) != 1 {
+		t.Fatalf("PART: part123 group contains %d documents, want 1",
+			len(partGroup.Documents))
+	}
+	if partGroup.Documents[0].Md5 != "" {
+		t.Errorf("Document MD5 = %q, want empty string", partGroup.Documents[0].Md5)
+	}
+
+	// Step 4: Write YAML.
+	err = document.WriteDocumentGroupsToYaml(groups, outputYAML)
+	if err != nil {
+		t.Fatalf("WriteDocumentGroupsToYaml failed: %v", err)
+	}
+
+	// Step 5: Read back and verify content.
 	yamlContent, err := os.ReadFile(outputYAML)
 	if err != nil {
 		t.Fatalf("failed to read output YAML: %v", err)
 	}
+
 	expectedYAMLSubstrings := []string{
-		"md5: 'PART: part123'", // Quoted because of the colon
+		`md5: "` + duplicateMD5 + `"`,
+		"md5: " + knownMD5,
 		"title: title",
 		"pubdate: 1991-12",
-		"md5: abcdef1234567890",   // Remains unquoted
-		`md5: "1111111111111111"`, // Quoted because it looks like a number
+		"title: dup1",
+		"title: dup2",
+		"title: guide",
 	}
+
 	for _, substr := range expectedYAMLSubstrings {
 		if !bytes.Contains(yamlContent, []byte(substr)) {
-			t.Errorf("YAML output missing expected substring %q  (content=[%s])", substr, yamlContent)
+			t.Errorf("YAML output missing expected substring %q (content=[%s])",
+				substr, yamlContent)
 		}
 	}
 }
@@ -554,27 +660,27 @@ func TestBuildBitsaversURL(t *testing.T) {
 }
 
 func TestFindAcceptablePathsPreservesSpaces(t *testing.T) {
-    content := strings.Join([]string{
-        "2016-11-27 18:28:46 dec/alpha/21064/21064-aa-RISC Microprocessor Preliminary Data Sheet-apr92.pdf",
-        "2016-11-27 18:28:46 dec/alpha/21064/manual.pdf",
-        "2016-11-27 18:28:46 dec/alpha/21064/archive.zip",
-        "2016-11-27 18:28:46 other/vendor/manual.pdf",
-    }, "\n")
+	content := strings.Join([]string{
+		"2016-11-27 18:28:46 dec/alpha/21064/21064-aa-RISC Microprocessor Preliminary Data Sheet-apr92.pdf",
+		"2016-11-27 18:28:46 dec/alpha/21064/manual.pdf",
+		"2016-11-27 18:28:46 dec/alpha/21064/archive.zip",
+		"2016-11-27 18:28:46 other/vendor/manual.pdf",
+	}, "\n")
 
-    filename := filepath.Join(t.TempDir(), "IndexByDate.txt")
+	filename := filepath.Join(t.TempDir(), "IndexByDate.txt")
 
-    if err := os.WriteFile(filename, []byte(content), 0600); err != nil {
-        t.Fatalf("failed to write temporary index: %v", err)
-    }
+	if err := os.WriteFile(filename, []byte(content), 0600); err != nil {
+		t.Fatalf("failed to write temporary index: %v", err)
+	}
 
-    got := FindAcceptablePaths(filename)
+	got := FindAcceptablePaths(filename)
 
-    want := []string{
-        "dec/alpha/21064/21064-aa-RISC Microprocessor Preliminary Data Sheet-apr92.pdf",
-        "dec/alpha/21064/manual.pdf",
-    }
+	want := []string{
+		"dec/alpha/21064/21064-aa-RISC Microprocessor Preliminary Data Sheet-apr92.pdf",
+		"dec/alpha/21064/manual.pdf",
+	}
 
-    if !reflect.DeepEqual(got, want) {
-        t.Errorf("FindAcceptablePaths() = %q, want %q", got, want)
-    }
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("FindAcceptablePaths() = %q, want %q", got, want)
+	}
 }
