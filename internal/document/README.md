@@ -2,7 +2,7 @@
 
 ## Overview
 
-The `document` package defines the common data structure used to represent electronic throughout the `docs-to-yaml` project.
+The `document` package defines the common data structures used to represent electronic documents throughout the `docs-to-yaml` project.
 
 It also provides functions for:
 - Determining document formats from filenames.
@@ -13,9 +13,14 @@ It also provides functions for:
 - Generating comparison strings.
 - Writing collections of documents to YAML in a consistent order.
 
+The package provides two related structures:
+
+- `Document` represents an individual copy of an electronic document in a specific location in a particular collection.
+- `DocumentGroup` represents a document and its known copies, identified by a shared MD5 checksum.
+
 ## Document structure
 
-The `Document` struct represents the metadata associated with an electronic document.
+The `Document` struct represents the metadata associated with an individual electronic document.
 
 | Field | Type | Description |
 |---|---|---|
@@ -51,6 +56,54 @@ The `Flags` field currently recognises three flags:
 Flags can be set and cleared using `SetFlags()` and `ClearFlags()`.
 
 Unrecognised flags are ignored.
+
+## DocumentGroup
+
+`DocumentGroup` represents an electronic document and all known copies of it.
+
+Two copies are considered identical when they have the same valid MD5 checksum. Each copy remains a separate `Document` within the group, retaining its own collection, file path, URL and other metadata.
+
+The structure is:
+
+| Field | Type | Description |
+|---|---|---|
+| `Md5` | `string` | MD5 checksum identifying the document. |
+| `Documents` | `[]Document` | Individual copies of the document. |
+
+### MD5 requirements
+
+An MD5 checksum must be either:
+- Empty, indicating that no checksum is available.
+- Exactly 32 lowercase hexadecimal characters (`0-9`, `a-f`).
+
+Uppercase hexadecimal characters, invalid characters and incorrect lengths are rejected.
+
+A group can be created with an empty MD5, but it is then a singleton group: no additional documents can be added. Documents without MD5 checksums are not assumed to be identical to one another.
+
+### NewDocumentGroup
+
+```go
+group, err := NewDocumentGroup(doc)
+```
+
+Creates a new `DocumentGroup` containing the supplied `Document`.
+
+The document's MD5 must be either empty or a valid checksum. An invalid checksum results in an error.
+
+### Add
+
+```go
+err := group.Add(doc)
+```
+
+Adds another copy of a document to the group.
+
+The document must have a valid MD5 checksum matching the group's MD5. An error is returned if:
+- The document has no MD5 checksum.
+- The document has an invalid MD5 checksum.
+- The document's MD5 does not match the group's MD5.
+
+Consequently, a group created with an empty MD5 cannot accept additional documents.
 
 ## Document properties and formats
 
