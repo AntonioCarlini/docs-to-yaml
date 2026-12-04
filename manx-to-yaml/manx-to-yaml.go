@@ -294,6 +294,99 @@ func parseManxPubHistoryTable(filename string) map[int]PubHistory {
 	return pubHistoryMap
 }
 
+func MakeDocumentGroups(
+	copyTable []Copy,
+	pubMap map[int]Pub,
+	pubHistoryMap map[int]PubHistory,
+) (document.DocumentGroupsMap, map[string][]string, error) {
+	documentGroups := make(document.DocumentGroupsMap)
+	manxMd5Map := make(map[string][]string)
+
+	for _, entry := range copyTable {
+		pub, ok := pubMap[entry.Pub]
+		if !ok {
+			fmt.Println("Cannot find PUB", entry.Pub, "in COPY", entry.Id)
+			continue
+		}
+
+		pubHistory, ok := pubHistoryMap[pub.PubHistory]
+		if !ok {
+			fmt.Println("Cannot find PUBHISTORY", pub.PubHistory, "in PUB", entry.Pub, "in COPY", entry.Id)
+			continue
+		}
+
+		title := StripOptionalLeadingAndTrailingSingleQuotes(pubHistory.Title)
+		partNum := StripOptionalLeadingAndTrailingSingleQuotes(pubHistory.Part)
+		publicUrl := StripOptionalLeadingAndTrailingSingleQuotes(entry.Url)
+
+		newDocument := Document{
+			Format:    entry.Format,
+			Size:      entry.Size,
+			Md5:       entry.Md5,
+			Title:     title,
+			PubDate:   pubHistory.PubDate,
+			PartNum:   partNum,
+			PublicUrl: publicUrl,
+		}
+
+		var key string
+
+		if entry.Md5 != "" {
+			key = entry.Md5
+
+			group, exists := documentGroups[key]
+			if exists {
+				if err := group.Add(newDocument); err != nil {
+					return nil, nil, fmt.Errorf("COPY %d: %w", entry.Id, err)
+				}
+				documentGroups[key] = group
+			} else {
+				group, err := document.NewDocumentGroup(newDocument)
+				if err != nil {
+					return nil, nil, fmt.Errorf("COPY %d: %w", entry.Id, err)
+				}
+				documentGroups[key] = *group
+			}
+
+			// Retain every distinct URL associated with this checksum.
+			urls := manxMd5Map[entry.Md5]
+			found := false
+			for _, url := range urls {
+				if url == publicUrl {
+					found = true
+					break
+				}
+			}
+			if !found {
+				manxMd5Map[entry.Md5] = append(urls, publicUrl)
+			}
+			continue
+		}
+
+		if partNum != "" {
+			key = "PART: " + partNum
+		} else {
+			key = "TITLE: " + title
+		}
+
+		baseKey := key
+		for suffix := 2; ; suffix++ {
+			if _, exists := documentGroups[key]; !exists {
+				break
+			}
+			key = fmt.Sprintf("%s (%d)", baseKey, suffix)
+		}
+
+		group, err := document.NewDocumentGroup(newDocument)
+		if err != nil {
+			return nil, nil, fmt.Errorf("COPY %d: %w", entry.Id, err)
+		}
+		documentGroups[key] = *group
+	}
+
+	return documentGroups, manxMd5Map, nil
+}
+
 func main() {
 	copyTable := parseManxCopyTable("data/manx-mysql-dump-20100609-COPY")
 	fmt.Println("COPY size", len(copyTable))
@@ -318,90 +411,29 @@ func main() {
 		log.Fatal("Unable to continue because of one or more fatal errors")
 	}
 
-	// We want to produce a map of unique documents.
-	// If an MD5 is present, that's enough to guarantee uniqueness.
-	// If no MD5 is present, use the part number
-	// If no part number is present, use the title
-	// Look for duplicate (non-empty) MD5 values
-	documentsMap := make(map[string]Document)
-
-	// Build a map of MD5 to URL
-	manxMd5Map := make(map[string]string)
-
-	for _, entry := range copyTable {
-		var pubHistory PubHistory
-		var pub Pub
-		var ok bool
-		// var
-		if pub, ok = pubMap[entry.Pub]; ok {
-			if pubHistory, ok = pubHistoryMap[pub.PubHistory]; !ok {
-				fmt.Println("Cannot find PUBHISTORY", pub.PubHistory, " in PUB", entry.Pub, " in COPY", entry.Id)
-				continue
-			}
-		} else {
-			fmt.Println("Cannot find PUB ", entry.Pub, " in COPY", entry.Id)
-			continue
-		}
-
-		title := StripOptionalLeadingAndTrailingSingleQuotes(pubHistory.Title)
-		partNum := StripOptionalLeadingAndTrailingSingleQuotes(pubHistory.Part)
-		publicUrl := StripOptionalLeadingAndTrailingSingleQuotes(entry.Url)
-
-		key := entry.Md5
-		if key == "" {
-			key = partNum
-			if key == "" {
-				key = title
-			}
-		}
-
-		// Eliminate any duplicate entries
-		if _, ok := documentsMap[key]; ok {
-			//fmt.Println("Repeated key", key, " for COPY", entry.Id, "PUB_HISTORY", pubHistory.Id)
-			continue
-		}
-
-		// Build a document structure and add it to the map
-		var newDocument Document
-		newDocument.Format = entry.Format
-		newDocument.Size = entry.Size
-		newDocument.Md5 = entry.Md5
-		newDocument.Title = title
-		newDocument.PubDate = pubHistory.PubDate
-		newDocument.PartNum = partNum
-		newDocument.PublicUrl = publicUrl
-
-		documentsMap[key] = newDocument
-		if entry.Md5 != "" {
-			manxMd5Map[entry.Md5] = entry.Url
-		}
-
-	}
-	fmt.Println("Documents size", len(documentsMap))
-
-	//for _, document := range documentsMap {
-	//	fmt.Println("Part", document.PartNum, "Title", document.Title)
-	//}
-
-	data, err := yaml.Marshal(&documentsMap)
+	documentGroups, manxMd5Map, err := MakeDocumentGroups(
+		copyTable,
+		pubMap,
+		pubHistoryMap,
+	)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("Failed to create document groups: ", err)
 	}
 
-	err = os.WriteFile(*output_yaml_file, data, 0644)
-	if err != nil {
-		log.Fatal(err)
+	fmt.Println("Document groups", len(documentGroups))
+
+	if err := document.WriteDocumentGroupsToYaml(documentGroups, *output_yaml_file); err != nil {
+		log.Fatal("Failed YAML write: ", err)
 	}
 
-	manxData, err := yaml.Marshal(&manxMd5Map)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	// The output MD5 file is optional
+	// The MD5-to-URLs output is optional.
 	if *output_md5_file != "" {
-		err = os.WriteFile(*output_md5_file, manxData, 0644)
+		manxData, err := yaml.Marshal(&manxMd5Map)
 		if err != nil {
+			log.Fatal(err)
+		}
+
+		if err := os.WriteFile(*output_md5_file, manxData, 0644); err != nil {
 			log.Fatal(err)
 		}
 	}
