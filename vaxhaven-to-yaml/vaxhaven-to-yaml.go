@@ -109,12 +109,17 @@ func main() {
 			warning.Code, warning.URL, warning.Message)
 	}
 
-	documentsByURL = resolution.DocumentsByURL
+	documentGroups, err := BuildVaxHavenDocumentGroups(resolution.DocumentsByURL)
+	if err != nil {
+		log.Fatal("Failed to create VAX Haven document groups: ", err)
+	}
+
+	if err := document.WriteDocumentGroupsToYaml(documentGroups, *outputFile); err != nil {
+		log.Fatal("Failed YAML write: ", err)
+	}
 
 	// Persist filesize information. The MD5 store is deliberately read-only.
 	fileSizeStore.Save(fileSizeStoreFilename)
-
-	// YAML output to be added separately.
 }
 
 // This function parses the VaxHaven HTML that indexes the documents and produces a set of
@@ -290,4 +295,68 @@ func CalculatefileSize(filename string, fileSizeStore *Store, verbose bool) (int
 	fileSizeStore.Update(filename, fileSize)
 
 	return fileSize, nil
+}
+
+// BuildVaxHavenDocumentGroups converts resolved VAX Haven documents into
+// document groups. Documents with matching MD5 checksums are grouped;
+// documents without MD5 checksums remain separate singleton groups.
+func BuildVaxHavenDocumentGroups(
+	documentsByURL VaxHavenDocumentsByURL,
+) (document.DocumentGroupsMap, error) {
+	documentGroups := make(document.DocumentGroupsMap)
+
+	for _, documents := range documentsByURL {
+		for _, newDocument := range documents {
+			if newDocument.Md5 != "" {
+				key := newDocument.Md5
+
+				group, exists := documentGroups[key]
+				if exists {
+					if err := group.Add(newDocument); err != nil {
+						return nil, fmt.Errorf(
+							"failed to add VAX Haven document %q to MD5 group %q: %w",
+							newDocument.PublicUrl, key, err,
+						)
+					}
+					documentGroups[key] = group
+				} else {
+					group, err := document.NewDocumentGroup(newDocument)
+					if err != nil {
+						return nil, fmt.Errorf(
+							"failed to create MD5 group for VAX Haven document %q: %w",
+							newDocument.PublicUrl, err,
+						)
+					}
+					documentGroups[key] = *group
+				}
+
+				continue
+			}
+
+			// Without an MD5, retain the document as a singleton group.
+			fallbackKey := "TITLE: " + newDocument.Title
+			if newDocument.PartNum != "" {
+				fallbackKey = "PART: " + newDocument.PartNum
+			}
+
+			key := fallbackKey
+			for suffix := 2; ; suffix++ {
+				if _, exists := documentGroups[key]; !exists {
+					break
+				}
+				key = fmt.Sprintf("%s (%d)", fallbackKey, suffix)
+			}
+
+			group, err := document.NewDocumentGroup(newDocument)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"failed to create singleton group for VAX Haven document %q: %w",
+					newDocument.PublicUrl, err,
+				)
+			}
+			documentGroups[key] = *group
+		}
+	}
+
+	return documentGroups, nil
 }
