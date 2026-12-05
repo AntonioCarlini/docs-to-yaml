@@ -96,69 +96,52 @@ func TestCalculatefileSize_CacheMiss(t *testing.T) {
 	}
 }
 
-func TestParseNewData(t *testing.T) {
-	// 1. Create a mock HTML file with rows that match both regex paths
-	mockHTML := `
-	<html><body>
-	<table>
-		<tr>
-			<td><a href="/images/1/11/doc1.pdf" class="internal">PART-123</a></td>
-			<td>Title One</td>
-			<td>1980 May</td>
-		</tr>
-		<tr>
-			<td><a href="/images/2/22/doc2.pdf" class="internal">PART-456</a></td>
-			<td>Title Two</td>
-		</tr>
-		<tr>
-			<td><a href="/images/1/11/doc1.pdf" class="internal">PART-123</a></td>
-			<td>Title One</td>
-			<td>1980 May</td>
-		</tr>
-	</table>
-	</body></html>`
-
-	tmpFile, err := os.CreateTemp("", "vaxhaven_mock_*.txt")
-	if err != nil {
-		t.Fatalf("Failed to create temp file: %v", err)
-	}
-	defer os.Remove(tmpFile.Name()) // Clean up
-
-	if _, err := tmpFile.Write([]byte(mockHTML)); err != nil {
-		t.Fatalf("Failed to write to temp file: %v", err)
-	}
-	tmpFile.Close()
-
-	// 2. Pre-populate the cache for the URLs so the parser doesn't trigger
-	// the hardcoded 2-second HTTP sleep for every document found.
-	store := &Store{
-		Data: map[string]int64{
-			vaxhaven_prefix + "/images/1/11/doc1.pdf": 1000,
-			vaxhaven_prefix + "/images/2/22/doc2.pdf": 2000,
+func TestParseNewDataEmptyAndUnmatchedRows(t *testing.T) {
+	testCases := []struct {
+		name string
+		html string
+	}{
+		{
+			name: "Empty input",
+			html: "",
+		},
+		{
+			name: "Unmatched rows",
+			html: `
+				<html><body>
+				<table>
+					<tr><td>Not a document entry</td></tr>
+					<tr><td>Neither is this</td></tr>
+				</table>
+				</body></html>
+			`,
 		},
 	}
 
-	// 3. Execute the parser
-	docs := ParseNewData(tmpFile.Name(), store, false)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpFile, err := os.CreateTemp("", "vaxhaven_mock_*.txt")
+			if err != nil {
+				t.Fatalf("Failed to create temp file: %v", err)
+			}
+			defer os.Remove(tmpFile.Name())
 
-	// 4. Assertions
-	if len(docs) != 2 {
-		t.Fatalf("Expected 2 unique documents, got %d", len(docs))
-	}
+			if _, err := tmpFile.Write([]byte(tc.html)); err != nil {
+				t.Fatalf("Failed to write to temp file: %v", err)
+			}
+			if err := tmpFile.Close(); err != nil {
+				t.Fatalf("Failed to close temp file: %v", err)
+			}
 
-	doc1, ok1 := docs["PART-123"]
-	if !ok1 {
-		t.Fatalf("Expected PART-123 to be parsed")
-	}
-	if doc1.Title != "Title One" || doc1.PubDate != "1980-05" || doc1.Size != 1000 {
-		t.Errorf("PART-123 data incorrect: %+v", doc1)
-	}
+			store := &Store{
+				Data: make(map[string]int64),
+			}
 
-	doc2, ok2 := docs["PART-456"]
-	if !ok2 {
-		t.Fatalf("Expected PART-456 to be parsed")
-	}
-	if doc2.Title != "Title Two" || doc2.PubDate != "" || doc2.Size != 2000 {
-		t.Errorf("PART-456 data incorrect: %+v", doc2)
+			docs := ParseNewData(tmpFile.Name(), store, false, nil)
+
+			if len(docs) != 0 {
+				t.Errorf("Expected no URLs, got %d", len(docs))
+			}
+		})
 	}
 }

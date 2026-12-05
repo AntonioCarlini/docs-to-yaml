@@ -22,85 +22,93 @@ type Document = document.Document
 
 type Store = persistentstore.Store[string, int64]
 
+type VaxHavenDocumentsByURL map[string][]Document
+
 var vaxhaven_prefix = "http://www.vaxhaven.com"
 
-var suppressDuplicateMessage = true // set to false to see any exact duplicates listed
-
 func main() {
+	vaxhavenData := "data/VaxHaven.txt"
+	outputFile := flag.String("yaml-output", "", "filepath of the output file to hold the generated yaml")
+	overrideFile := flag.String("override", "", "optional filepath of the VAX Haven override YAML file")
 
-	vaxhaven_data := "data/VaxHaven.txt"
-	output_file := flag.String("yaml-output", "", "filepath of the output file to hold the generated yaml")
 	fileSizeStoreFilename := "cache/filesize.store"
-	fileSizeStoreCreate := true
+	md5StoreFilename := "cache/md5.store"
 	verbose := false
 
 	flag.Parse()
 
-	fatal_error_seen := false
-
-	if *output_file == "" {
-		log.Print("--yaml-output is mandatory - specify an output YAML file")
-		fatal_error_seen = true
+	if *outputFile == "" {
+		log.Fatal("--yaml-output is mandatory - specify an output YAML file")
 	}
 
-	if fatal_error_seen {
-		log.Fatal("Unable to continue because of one or more fatal errors")
+	// Load and validate overrides before initialising caches or parsing data.
+	var overrides VaxHavenOverrides
+	if *overrideFile != "" {
+		loadedOverrides, err := LoadVaxHavenOverrides(*overrideFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		overrides = loadedOverrides
 	}
 
+	// Initialise the filesize store.
 	fileSizeStoreInstantiation := persistentstore.Store[string, int64]{}
-	fileSizeStore, err := fileSizeStoreInstantiation.Init(fileSizeStoreFilename, fileSizeStoreCreate, verbose)
+	fileSizeStore, err := fileSizeStoreInstantiation.Init(fileSizeStoreFilename, true, verbose)
 	if err != nil {
-		fmt.Printf("Problem initialising FileSize Store: %+v\n", err)
-	} else if !verbose {
+		log.Fatalf("Problem initialising FileSize store: %+v", err)
+	}
+
+	if !verbose {
 		fmt.Println("Size of new FileSize store: ", len(fileSizeStore.Data))
 	}
 
-	documentsMap := ParseNewData(vaxhaven_data, fileSizeStore, verbose)
+	// Initialise the MD5 store as read-only, following Bitsavers.
+	md5StoreInstantiation := persistentstore.Store[string, string]{}
+	md5Store, err := md5StoreInstantiation.Init(md5StoreFilename, false, verbose)
+	if err != nil {
+		log.Fatalf("Problem initialising MD5 store: %+v", err)
+	}
 
-	// If the FileSize Store is active and it has been modified ... save it
+	// Parse the VAX Haven index and resolve duplicate records and overrides.
+	documentsByURL := ParseNewData(vaxhavenData, fileSizeStore, verbose, overrides)
+
+	resolution := ResolveVaxHavenDocuments(documentsByURL, overrides, md5Store)
+
+	for _, warning := range resolution.Warnings {
+		log.Printf("VAX Haven warning [%s] %s: %s",
+			warning.Code, warning.URL, warning.Message)
+	}
+
+	documentsByURL = resolution.DocumentsByURL
+
+	// Persist filesize information. The MD5 store is deliberately read-only.
 	fileSizeStore.Save(fileSizeStoreFilename)
 
-	// Write the output YAML file
-	err = document.WriteDocumentsMapToOrderedYaml(documentsMap, *output_file)
-	if err != nil {
-		log.Fatal("Failed YAML write: ", err)
-	}
+	// YAML output to be added separately.
 }
 
 // This function parses the VaxHaven HTML that indexes the documents and produces a set of
 // corresponding YAML data. The input HTML should be a concatenation of the individual VaxHaven
 // documentation index pages.
-func ParseNewData(filename string, fileSizeStore *Store, verbose bool) map[string]Document {
-
-	// Open the bitsavers index file, complaining loudly on failure
+func ParseNewData(filename string, fileSizeStore *Store, verbose bool, overrides VaxHavenOverrides) VaxHavenDocumentsByURL {
 	file, err := os.ReadFile(filename)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	// The interesting data looks like this:
-	// <tr>
-	// <td><a href="/images/d/dd/AA-0196C-TK.pdf" class="internal" title="AA-0196C-TK.pdf">AA-0196C-TK</a></td>
-	// <td>DECsystem10/20 ALGOL Programmer's Guide</td>
-	// <td>1977 April
-	// </td></tr>
-	//
-	// So the part number, document title, date and path are all available
-
-	documentsMap := make(map[string]Document)
+	documentsByURL := make(VaxHavenDocumentsByURL)
 
 	r_rows := regexp.MustCompile(`(?ms)<tr>(.*?)</tr>`)
 	r_data := regexp.MustCompile(`(?ms)<td>\s*<a\s+href="(.*?)".*?>(.*?)</a></td>.*?<td>(.*?)</td>.*?<td>(.*?)</td>`)
 	r_data_no_date := regexp.MustCompile(`(?ms)<td>\s*<a\s+href="(.*?)".*?>(.*?)</a></td>.*?<td>(.*?)</td>`)
+
 	rows := r_rows.FindAllStringSubmatch(string(file), -1)
 	fmt.Println("Found ", len(rows), "matches")
+
 	for i, match := range rows {
 		data := r_data.FindAllStringSubmatch(match[1], -1)
-		// data[0][1] => path (href)
-		// data[0][2] => part num
-		// data[0][3] => title
-		// data[0][4] => date
 		docDate := ""
+
 		if data == nil {
 			data = r_data_no_date.FindAllStringSubmatch(match[1], -1)
 			if data == nil {
@@ -110,39 +118,45 @@ func ParseNewData(filename string, fileSizeStore *Store, verbose bool) map[strin
 		} else {
 			docDate = data[0][4]
 		}
-		// fmt.Println("data size = ", len(data), " => ", len(data[0]), "=>", data[0][1], "=> ", data[0][2], " => ", data[0][3], data[0][4])
-		document := CreateVaxHavenDocument(vaxhaven_prefix + data[0][1])
-		document.PartNum = strings.TrimSpace(data[0][2])
-		document.Title = strings.TrimSuffix(strings.TrimSpace(data[0][3]), "\n")
+
+		newDocument := CreateVaxHavenDocument(vaxhaven_prefix + data[0][1])
+		newDocument.PartNum = strings.TrimSpace(data[0][2])
+		newDocument.Title = strings.TrimSuffix(strings.TrimSpace(data[0][3]), "\n")
+
 		if len(data[0]) >= 4 {
-			document.PubDate = ConvertVaxHavenDate(docDate)
-			if document.PubDate == "XXXX" {
-				fmt.Printf("Suspicious date [%s] for %s (%s)\n", docDate, document.Title, document.PublicUrl)
+			newDocument.PubDate = ConvertVaxHavenDate(docDate)
+			if newDocument.PubDate == "XXXX" {
+				fmt.Printf("Suspicious date [%s] for %s (%s)\n",
+					docDate, newDocument.Title, newDocument.PublicUrl)
 			}
 		}
 
-		fileSize, err := CalculatefileSize(document.PublicUrl, fileSizeStore, verbose)
-		if err != nil {
-			log.Fatal(err)
-		}
-		document.Size = fileSize
-		// fmt.Println("document: ", document)
+		url := newDocument.PublicUrl
 
-		if existing, found := documentsMap[document.PartNum]; found {
-			// Check if the new document is exactly the same as the existing one
-			if suppressDuplicateMessage && existing.PublicUrl == document.PublicUrl && existing.Title == document.Title {
-				// Silent exact duplicate – do nothing
-			} else {
-				fmt.Printf("VaxHaven document repeated: Found [%s, %s, %s] \n                      repeated as [%s, %s, %s]\n",
-					existing.PartNum, existing.PublicUrl, existing.Title, document.PartNum, document.PublicUrl, document.Title)
+		// Avoid adding an exact duplicate VAX Haven entry.
+		duplicate := false
+		for _, existing := range documentsByURL[url] {
+			if existing.PartNum == newDocument.PartNum &&
+				existing.Title == newDocument.Title {
+				duplicate = true
+				break
 			}
-		} else {
-			documentsMap[document.PartNum] = document
+		}
+
+		if !duplicate {
+			documentsByURL[url] = append(documentsByURL[url], newDocument)
+
+			fileSize, err := CalculatefileSize(newDocument.PublicUrl, fileSizeStore, verbose)
+			if err != nil {
+				log.Fatal(err)
+			}
+			newDocument.Size = fileSize
 		}
 
 	}
-	fmt.Println("Number of docs found: ", len(documentsMap))
-	return documentsMap
+
+	fmt.Println("Number of URLs found: ", len(documentsByURL))
+	return documentsByURL
 }
 
 // This function function creates a Document struct with some default values set.
