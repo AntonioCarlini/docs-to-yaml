@@ -4,6 +4,7 @@ import (
 	"docs-to-yaml/internal/persistentstore"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -491,5 +492,51 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 				t.Error("Expected MD5 store to remain unmodified")
 			}
 		})
+	}
+}
+
+func TestSummariseVaxHavenResolution(t *testing.T) {
+	resolution := VaxHavenResolution{
+		DocumentsByURL: VaxHavenDocumentsByURL{
+			"url1": {
+				{PartNum: "AA-001", Title: "Document 1"},
+				{PartNum: "AA-002", Title: "Document 2"},
+			},
+			"url2": {
+				{PartNum: "AA-003", Title: "Document 3"},
+			},
+			"url3": {},
+		},
+		Warnings: []VaxHavenWarning{
+			{URL: "url1", Code: warningURLMetadataConflict},
+			{URL: "url1", Code: warningOverrideAmbiguous},
+			{URL: "url2", Code: warningURLMetadataConflict},
+			{URL: "url3", Code: warningOverrideURLNotFound},
+		},
+	}
+
+	got := SummariseVaxHavenResolution(resolution)
+
+	if got.URLCount != 3 {
+		t.Errorf("URLCount = %d, want 3", got.URLCount)
+	}
+
+	if got.DocumentCount != 3 {
+		t.Errorf("DocumentCount = %d, want 3", got.DocumentCount)
+	}
+
+	if got.WarningCount != 4 {
+		t.Errorf("WarningCount = %d, want 4", got.WarningCount)
+	}
+
+	expectedWarnings := map[string]int{
+		warningURLMetadataConflict: 2,
+		warningOverrideAmbiguous:   1,
+		warningOverrideURLNotFound: 1,
+	}
+
+	if !reflect.DeepEqual(got.WarningsByCode, expectedWarnings) {
+		t.Errorf("WarningsByCode = %v, want %v",
+			got.WarningsByCode, expectedWarnings)
 	}
 }

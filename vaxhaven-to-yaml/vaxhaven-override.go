@@ -48,6 +48,35 @@ const (
 
 var validOverrideMd5 = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
+// VaxHavenResolutionSummary contains counts describing a resolution result.
+type VaxHavenResolutionSummary struct {
+	URLCount       int
+	DocumentCount  int
+	WarningCount   int
+	WarningsByCode map[string]int
+}
+
+// SummariseVaxHavenResolution calculates summary counts for a resolution result.
+func SummariseVaxHavenResolution(
+	resolution VaxHavenResolution,
+) VaxHavenResolutionSummary {
+	summary := VaxHavenResolutionSummary{
+		URLCount:       len(resolution.DocumentsByURL),
+		WarningsByCode: make(map[string]int),
+	}
+
+	for _, documents := range resolution.DocumentsByURL {
+		summary.DocumentCount += len(documents)
+	}
+
+	for _, warning := range resolution.Warnings {
+		summary.WarningCount++
+		summary.WarningsByCode[warning.Code]++
+	}
+
+	return summary
+}
+
 // LoadVaxHavenOverrides reads and validates a VAX Haven override file.
 func LoadVaxHavenOverrides(filename string) (VaxHavenOverrides, error) {
 	data, err := os.ReadFile(filename)

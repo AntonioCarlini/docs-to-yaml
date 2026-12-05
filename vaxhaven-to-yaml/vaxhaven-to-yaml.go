@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -82,6 +83,24 @@ func main() {
 	documentsByURL := ParseNewData(vaxhavenData, fileSizeStore, verbose, overrides)
 
 	resolution := ResolveVaxHavenDocuments(documentsByURL, overrides, md5Store)
+
+	summary := SummariseVaxHavenResolution(resolution)
+
+	fmt.Printf("VAX Haven resolution: %d URLs, %d documents, %d warnings\n",
+		summary.URLCount,
+		summary.DocumentCount,
+		summary.WarningCount,
+	)
+
+	warningCodes := make([]string, 0, len(summary.WarningsByCode))
+	for code := range summary.WarningsByCode {
+		warningCodes = append(warningCodes, code)
+	}
+	sort.Strings(warningCodes)
+
+	for _, code := range warningCodes {
+		fmt.Printf("  %s: %d\n", code, summary.WarningsByCode[code])
+	}
 
 	for _, warning := range resolution.Warnings {
 		log.Printf("VAX Haven warning [%s] %s: %s",
