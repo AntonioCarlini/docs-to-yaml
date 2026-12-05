@@ -69,6 +69,15 @@ func main() {
 		log.Fatalf("Problem initialising MD5 store: %+v", err)
 	}
 
+	// The interesting data looks like this:
+	// <tr>
+	// <td><a href="/images/d/dd/AA-0196C-TK.pdf" class="internal" title="AA-0196C-TK.pdf">AA-0196C-TK</a></td>
+	// <td>DECsystem10/20 ALGOL Programmer's Guide</td>
+	// <td>1977 April
+	// </td></tr>
+	//
+	// So the part number, document title, date and path are all available
+
 	// Parse the VAX Haven index and resolve duplicate records and overrides.
 	documentsByURL := ParseNewData(vaxhavenData, fileSizeStore, verbose, overrides)
 
