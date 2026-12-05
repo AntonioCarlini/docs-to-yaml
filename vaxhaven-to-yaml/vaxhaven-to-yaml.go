@@ -86,9 +86,11 @@ func main() {
 
 	summary := SummariseVaxHavenResolution(resolution)
 
-	fmt.Printf("VAX Haven resolution: %d URLs, %d documents, %d warnings\n",
+	fmt.Printf(
+		"VAX Haven resolution: %d URLs, %d documents, %d overrides applied, %d warnings\n",
 		summary.URLCount,
 		summary.DocumentCount,
+		summary.OverridesApplied,
 		summary.WarningCount,
 	)
 
@@ -172,15 +174,14 @@ func ParseNewData(filename string, fileSizeStore *Store, verbose bool, overrides
 		}
 
 		if !duplicate {
-			documentsByURL[url] = append(documentsByURL[url], newDocument)
-
 			fileSize, err := CalculatefileSize(newDocument.PublicUrl, fileSizeStore, verbose)
 			if err != nil {
 				log.Fatal(err)
 			}
 			newDocument.Size = fileSize
-		}
 
+			documentsByURL[url] = append(documentsByURL[url], newDocument)
+		}
 	}
 
 	fmt.Println("Number of URLs found: ", len(documentsByURL))

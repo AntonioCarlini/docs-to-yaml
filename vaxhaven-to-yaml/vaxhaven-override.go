@@ -34,8 +34,9 @@ type VaxHavenWarning struct {
 
 // VaxHavenResolution contains resolved documents and any warnings.
 type VaxHavenResolution struct {
-	DocumentsByURL VaxHavenDocumentsByURL
-	Warnings       []VaxHavenWarning
+	DocumentsByURL   VaxHavenDocumentsByURL
+	Warnings         []VaxHavenWarning
+	OverridesApplied int
 }
 
 const (
@@ -50,10 +51,11 @@ var validOverrideMd5 = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // VaxHavenResolutionSummary contains counts describing a resolution result.
 type VaxHavenResolutionSummary struct {
-	URLCount       int
-	DocumentCount  int
-	WarningCount   int
-	WarningsByCode map[string]int
+	URLCount         int
+	DocumentCount    int
+	WarningCount     int
+	OverridesApplied int
+	WarningsByCode   map[string]int
 }
 
 // SummariseVaxHavenResolution calculates summary counts for a resolution result.
@@ -61,8 +63,9 @@ func SummariseVaxHavenResolution(
 	resolution VaxHavenResolution,
 ) VaxHavenResolutionSummary {
 	summary := VaxHavenResolutionSummary{
-		URLCount:       len(resolution.DocumentsByURL),
-		WarningsByCode: make(map[string]int),
+		URLCount:         len(resolution.DocumentsByURL),
+		OverridesApplied: resolution.OverridesApplied,
+		WarningsByCode:   make(map[string]int),
 	}
 
 	for _, documents := range resolution.DocumentsByURL {
@@ -231,7 +234,7 @@ func ResolveVaxHavenDocuments(
 			if override.Fields["filesize"] {
 				doc.Size = override.FileSize
 			}
-
+			result.OverridesApplied++
 		default:
 			result.Warnings = append(result.Warnings, VaxHavenWarning{
 				URL:     documentURL,
@@ -298,6 +301,7 @@ func ResolveVaxHavenDocuments(
 		}
 
 		result.DocumentsByURL[documentURL] = []Document{doc}
+		result.OverridesApplied++
 	}
 
 	return result
@@ -311,16 +315,6 @@ func overrideMatchesDocument(override VaxHavenOverride, doc Document) bool {
 	}
 
 	if override.Fields["title"] && doc.Title != override.Title {
-		return false
-	}
-
-	if override.Fields["filesize"] && doc.Size != 0 &&
-		doc.Size != override.FileSize {
-		return false
-	}
-
-	if override.Fields["md5"] && doc.Md5 != "" &&
-		doc.Md5 != override.Md5 {
 		return false
 	}
 

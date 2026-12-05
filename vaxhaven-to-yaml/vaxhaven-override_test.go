@@ -236,13 +236,14 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 	)
 
 	tests := []struct {
-		name             string
-		documents        VaxHavenDocumentsByURL
-		overrides        VaxHavenOverrides
-		md5Data          map[string]string
-		expectedURLs     int
-		expectedWarnings map[string]int
-		check            func(*testing.T, VaxHavenResolution)
+		name                     string
+		documents                VaxHavenDocumentsByURL
+		overrides                VaxHavenOverrides
+		md5Data                  map[string]string
+		expectedURLs             int
+		expectedWarnings         map[string]int
+		check                    func(*testing.T, VaxHavenResolution)
+		expectedOverridesApplied int
 	}{
 		{
 			name: "No override",
@@ -280,7 +281,8 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 					},
 				},
 			},
-			expectedURLs: 1,
+			expectedURLs:             1,
+			expectedOverridesApplied: 1,
 			check: func(t *testing.T, result VaxHavenResolution) {
 				doc := result.DocumentsByURL[url1][0]
 				if doc.Md5 != md5_1 {
@@ -348,7 +350,8 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 					{PublicUrl: url1, PartNum: "PART-2", Title: "Document 2"},
 				},
 			},
-			expectedURLs: 1,
+			expectedOverridesApplied: 0,
+			expectedURLs:             1,
 			expectedWarnings: map[string]int{
 				warningURLMetadataConflict: 1,
 			},
@@ -371,7 +374,8 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 					},
 				},
 			},
-			expectedURLs: 0,
+			expectedOverridesApplied: 0,
+			expectedURLs:             0,
 			expectedWarnings: map[string]int{
 				warningOverrideURLNotFound: 1,
 			},
@@ -392,7 +396,8 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 					},
 				},
 			},
-			expectedURLs: 1,
+			expectedOverridesApplied: 1,
+			expectedURLs:             1,
 			check: func(t *testing.T, result VaxHavenResolution) {
 				doc := result.DocumentsByURL[url3][0]
 				if doc.Md5 != md5_2 {
@@ -419,7 +424,8 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 					},
 				},
 			},
-			expectedURLs: 0,
+			expectedOverridesApplied: 0,
+			expectedURLs:             0,
 			expectedWarnings: map[string]int{
 				warningOverrideIncomplete: 1,
 			},
@@ -442,7 +448,8 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 			md5Data: map[string]string{
 				url1: md5_1,
 			},
-			expectedURLs: 1,
+			expectedOverridesApplied: 1,
+			expectedURLs:             1,
 			check: func(t *testing.T, result VaxHavenResolution) {
 				doc := result.DocumentsByURL[url1][0]
 				if doc.Md5 != md5_1 {
@@ -475,6 +482,10 @@ func TestResolveVaxHavenDocuments(t *testing.T) {
 			warningCounts := make(map[string]int)
 			for _, warning := range result.Warnings {
 				warningCounts[warning.Code]++
+			}
+			if result.OverridesApplied != tt.expectedOverridesApplied {
+				t.Errorf("OverridesApplied = %d, want %d",
+					result.OverridesApplied, tt.expectedOverridesApplied)
 			}
 
 			for code, expected := range tt.expectedWarnings {
