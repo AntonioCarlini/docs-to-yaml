@@ -77,7 +77,9 @@ func loadDocuments(yamlFiles []string, verbose bool) ([]Document, error) {
 				}
 
 				if _, found := seenLocations[locationKey]; found {
-					fmt.Printf("Warning: duplicate document location %q in %s; skipping\n", locationKey, yamlFile)
+					if verbose {
+						fmt.Printf("Warning: duplicate document location %q in %s; skipping\n", locationKey, yamlFile)
+					}
 					continue
 				}
 
