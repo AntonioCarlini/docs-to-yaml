@@ -13,7 +13,7 @@ This currently covers the collection of computer-related manuals, mostly produce
 | csv/                           | ?
 | data/                          | input files
 | file-tree-to-yaml/             | ?
-| find-locally-unique/           | ?
+| find-locally-unique/           | Identifies local documents that are not present in the supplied remote indexes.           |
 | first-pass/                    | ?
 | internal/                      | internal go helpers
 | local-archive-to-yaml/         | ?
@@ -85,6 +85,38 @@ This program combines one or more YAML document indexes and produces a CSV index
 Each YAML file contains groups of documents and conforms to the [Document Index YAML Format](https://docs/document-index-yaml.md). A group can contain multiple copies of the same document at different locations. The CSV output contains one record for each distinct location.
 
 When the same location appears in more than one input index, only the first occurrence is retained. This allows overlapping indexes, such as Bitsavers and Manx, to be combined without duplicating locations.
+
+### find-locally-unique
+
+This program identifies documents in local archives that are not present in one or more remote document indexes.
+
+It takes one or more local YAML indexes and one or more remote YAML indexes, and produces an optional YAML index containing the documents considered locally unique. All input and output files conform to the [Document Index YAML Format](https://docs/document-index-yaml.md).
+
+Matching behaviour is controlled by `--matching-strictness`:
+
+| Mode | Matching criteria |
+|---|---|
+| `md5` | Excludes documents with an MD5 checksum matching a remote document. |
+| `normal` | Also excludes documents whose filepath indicates that they originated from a recognised internet repository. This is the default. |
+| `loose` | Also excludes documents whose normalised part number and title both match a remote document. |
+| `very-loose` | Also excludes documents whose normalised part number or title matches a remote document. |
+
+Part numbers are compared case-insensitively, ignoring hyphens, periods and whitespace. Titles are compared case-insensitively without other normalisation.
+
+Every local document must have an MD5 checksum. Documents without one are reported and processing is aborted. Remote documents may have no MD5 checksum.
+
+Example:
+
+```bash
+bin/find-locally-unique \
+  --local bin/local-archive.yaml \
+  --remote bin/bitsavers.yaml \
+  --remote bin/vaxhaven.yaml \
+  --remote bin/manx.yaml \
+  --matching-strictness normal \
+  --verbose \
+  --yaml bin/locally-unique.yaml
+```
 
 ## Internal Libraries
 
