@@ -1,4 +1,3 @@
-
 package cachecheck
 
 import (
@@ -7,7 +6,6 @@ import (
 	"os"
 	"path"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v2"
@@ -27,7 +25,7 @@ type Result struct {
 }
 
 var (
-	md5Pattern = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
+	md5Pattern      = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 	localKeyPattern = regexp.MustCompile(
 		`^([A-Za-z][A-Za-z0-9-]*)(?:_([0-9]{4}))?//(.+)$`,
 	)
@@ -239,7 +237,6 @@ func integerValue(value interface{}) (int64, bool) {
 		// Quoted numbers are strings in YAML, not integer values.
 		return 0, false
 	default:
-		_ = strconv.IntSize
 		return 0, false
 	}
 }
