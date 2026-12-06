@@ -53,7 +53,7 @@ bin/yaml/vaxhaven.yaml: bin/vaxhaven-to-yaml data/VaxHaven.txt
 bin/yaml/manx.yaml: bin/manx-to-yaml data/manx-mysql-dump-20100609-COPY data/manx-mysql-dump-20100609-PUB data/manx-mysql-dump-20100609-PUB_HISTORY
 	bin/manx-to-yaml  --yaml-output $@
 
-bin/yaml/local-archive.yaml: bin/local-archive-to-yaml data/indirect.txt
+bin/yaml/local-archive.yaml: bin/local-archive-to-yaml data/indirect.root.txt
 	bin/local-archive-to-yaml --md5-cache cache/md5.store  --md5-sum --indirect-file data/indirect.root.txt --yaml-output $@
 
 
