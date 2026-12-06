@@ -49,6 +49,8 @@ This program produces a YAML file that describes each DEC-related document found
 
 It takes a copy of _data/bitsavers-IndexByDate.txt_ that has been downloaded from bitsavers, along with a file that supplies the MD5 sums for many of those files and produces _bin/bitsavers.yaml_, a YAML file that describes the relevant documents.
 
+Output conforms to the [Document Index YAML Format](https://docs/document-index-yaml.md).
+
 ### file-tree-to-yaml
 
 Generates a YAML file that describes all files under a specific root. This should help automate producing new archive discs.
@@ -58,9 +60,13 @@ Generates a YAML file that describes all files under a specific root. This shoul
 This program examines a specified set of directories that contain copies of CD-R and DVR-R copies or images that contain relevant manuals that I have collected over the years and builds up some YAML files describing the contents.
 The intention is to combine this with other YAML data about various sites on the internet to help me find scans I have that are not available on any of the internet repositories that currently exist.
 
+Output conforms to the [Document Index YAML Format](https://docs/document-index-yaml.md).
+
 ### manx-to-yaml
 
 This program takes a cut-down portion of the SQL dump of the manx (a catalogue of computer manuals) database from 2010 and turns it into a YAML file describing the relevant parts of each entry. Since I managed to obtain a more up to date source of bitsavers MD5 checksums, this programme is less likely to be useful. It will still produce a set of older MD5 checksums which might be useful in verifying that some of the files I have match older versions that were available on bitsavers in the past.
+
+Output conforms to the [Document Index YAML Format](https://docs/document-index-yaml.md).
 
 ### vaxhaven-to-yaml ###
 
@@ -70,11 +76,13 @@ It reads _data/VaxHaven.txt_, processes it and outputs _bin/vaxhaven.yaml_.
 _cache/filesize.store_ may be updated.  
 _cache/md5.store_ neither used nor updated.
 
+Output conforms to the [Document Index YAML Format](https://docs/document-index-yaml.md).
+
 ### yaml-to-csv ###
 
 This program combines one or more YAML document indexes and produces a CSV index.
 
-Each YAML file contains groups of documents. A group can contain multiple copies of the same document at different locations. The CSV output contains one record for each distinct location.
+Each YAML file contains groups of documents and conforms to the [Document Index YAML Format](https://docs/document-index-yaml.md). A group can contain multiple copies of the same document at different locations. The CSV output contains one record for each distinct location.
 
 When the same location appears in more than one input index, only the first occurrence is retained. This allows overlapping indexes, such as Bitsavers and Manx, to be combined without duplicating locations.
 
