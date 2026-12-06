@@ -24,7 +24,7 @@ type IndexCsv struct {
 
 var CsvHeader = []string{"Record", "Title", "File", "URL", "Date", "Part Number", "MD5 Checksum", "Options"}
 
-func WriteDocumentsToCsv(documents map[string]Document, filePath string) (err error) {
+func WriteDocumentsToCsv(documents []Document, filePath string) (err error) {
 
 	csvFile, err := os.Create(filePath)
 	if err != nil {

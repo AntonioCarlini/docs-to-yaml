@@ -12,8 +12,8 @@ import (
 //type Document = document.Document
 
 func TestWriteDocumentsToCsv(t *testing.T) {
-	documents := map[string]Document{
-		"md5_1": {
+	documents := []Document{
+		{
 			Title:      "Document 1",
 			Filepath:   "document1.pdf",
 			PublicUrl:  "https://example.com/document1.pdf",
@@ -22,7 +22,7 @@ func TestWriteDocumentsToCsv(t *testing.T) {
 			Md5:        "md5_1",
 			Collection: "collection1",
 		},
-		"md5_2": {
+		{
 			Title:      "Document 2",
 			Filepath:   "document2.pdf",
 			PublicUrl:  "https://example.com/document2.pdf",
@@ -60,14 +60,8 @@ func TestWriteDocumentsToCsv(t *testing.T) {
 		t.Errorf("CSV header = %v, want %v", records[0], CsvHeadings())
 	}
 
-	for _, record := range records[1:] {
-		doc, ok := documents[record[6]]
-		if !ok {
-			t.Errorf("Unexpected MD5 checksum in CSV record: %s", record[6])
-			continue
-		}
-
-		expectedRecord := ConvertDocumentToCsv(doc)
+	for i, record := range records[1:] {
+		expectedRecord := ConvertDocumentToCsv(documents[i])
 
 		if !reflect.DeepEqual(record, expectedRecord) {
 			t.Errorf("CSV record = %v, want %v", record, expectedRecord)
@@ -76,8 +70,8 @@ func TestWriteDocumentsToCsv(t *testing.T) {
 }
 
 func TestWriteDocumentsToCsvSingleDocument(t *testing.T) {
-	documents := map[string]Document{
-		"md5_1": {
+	documents := []Document{
+		{
 			Title:      "Document 1",
 			Filepath:   "document1.pdf",
 			PublicUrl:  "https://example.com/document1.pdf",
@@ -115,15 +109,15 @@ func TestWriteDocumentsToCsvSingleDocument(t *testing.T) {
 		t.Errorf("CSV header = %v, want %v", records[0], CsvHeadings())
 	}
 
-	expectedRecord := ConvertDocumentToCsv(documents["md5_1"])
+	expectedRecord := ConvertDocumentToCsv(documents[0])
 
 	if !reflect.DeepEqual(records[1], expectedRecord) {
 		t.Errorf("CSV record = %v, want %v", records[1], expectedRecord)
 	}
 }
 
-func TestWriteDocumentsToCsvEmptyMap(t *testing.T) {
-	documents := map[string]Document{}
+func TestWriteDocumentsToCsvEmptySlice(t *testing.T) {
+	documents := []Document{}
 
 	filePath := filepath.Join(t.TempDir(), "test.csv")
 
