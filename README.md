@@ -39,6 +39,7 @@ _bin/bitsavers.yaml_ is a collection of YAML that describes documents found on t
 
 _bin/vaxhaven.yaml_ is a collection of YAML that describes documents found on the www.vaxhaven.com website.
 
+_bin/all-docs.csv_ is a combined CSV index.
 
 ## YAML Producers ##
 
@@ -71,8 +72,11 @@ _cache/md5.store_ neither used nor updated.
 
 ### yaml-to-csv ###
 
-This program takes a set of YAML files containing document details and produces a CSV file that aggregates all those documents.  
-Not all of the data for each document is written, but title, part number and location information are included.
+This program combines one or more YAML document indexes and produces a CSV index.
+
+Each YAML file contains groups of documents. A group can contain multiple copies of the same document at different locations. The CSV output contains one record for each distinct location.
+
+When the same location appears in more than one input index, only the first occurrence is retained. This allows overlapping indexes, such as Bitsavers and Manx, to be combined without duplicating locations.
 
 ## Internal Libraries
 
@@ -82,6 +86,6 @@ The `internal/` directory contains shared Go packages used by the applications i
 |---|---|
 | `cachecheck` | TBD |
 | `document` | Provides the `Document` type and functions for document metadata, format detection, validation, identification and YAML output. See [internal/document/README.md](internal/document/README.md) for details. |
-| `indexcsv` | TBD |
+| `indexcsv` | Reads and writes CSV document indexes, converting between CSV records and the project's `Document` type. See [internal/indexcsv/README.md](internal/indexcsv/README.md) for details. |
 | `pdfmetadata` | TBD |
 | `persistentstore` | Provides a generic persistent key/value store, loading data from and saving data to YAML files. Used to maintain information such as MD5 checksums and file sizes between executions. See [internal/persistentstore/README.md](internal/persistentstore/README.md) for details. |
