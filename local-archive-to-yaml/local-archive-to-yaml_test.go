@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/md5"
+	"docs-to-yaml/internal/document"
 	"docs-to-yaml/internal/persistentstore"
 	"encoding/hex"
 	"io/fs"
@@ -250,7 +251,7 @@ func TestCalculateMd5Sum(t *testing.T) {
 			t.Error("Store was marked as modified")
 		}
 	})
-        
+
 	t.Run("File Missing Error", func(t *testing.T) {
 		store := &persistentstore.Store[string, string]{
 			Data: make(map[string]string),
@@ -538,28 +539,163 @@ func TestParseIndexHtml(t *testing.T) {
 
 	// 4. Assertions
 	t.Run("Count and Skipping", func(t *testing.T) {
-		if len(docs) != 2 {
-			t.Errorf("Expected 2 documents, but got %d", len(docs))
+		count := 0
+		for _, group := range docs {
+			count += len(group.Documents)
+		}
+
+		if count != 2 {
+			t.Errorf("Expected 2 documents, but got %d", count)
 		}
 	})
 
 	t.Run("Content Extraction", func(t *testing.T) {
 		found := false
-		for _, doc := range docs {
-			if doc.PartNum == "DEC-S8-OSSMB-A-D" {
-				found = true
-				if doc.Title != "OS/8 SOFTWARE SUPPORT MANUAL" {
-					t.Errorf("Title mismatch: got %q", doc.Title)
-				}
-				expectedURL := "file:///VOL1/manuals/ssm.txt"
-				// FIXED: Using 'Filepath' as the field name for the URL
-				if doc.Filepath != expectedURL {
-					t.Errorf("Path mismatch: expected %q, got %q", expectedURL, doc.Filepath)
+		for _, group := range docs {
+			for _, doc := range group.Documents {
+				if doc.PartNum == "DEC-S8-OSSMB-A-D" {
+					found = true
+					if doc.Title != "OS/8 SOFTWARE SUPPORT MANUAL" {
+						t.Errorf("Title mismatch: got %q", doc.Title)
+					}
+					expectedURL := "file:///VOL1/manuals/ssm.txt"
+					if doc.Filepath != expectedURL {
+						t.Errorf("Path mismatch: expected %q, got %q", expectedURL, doc.Filepath)
+					}
 				}
 			}
 		}
+
 		if !found {
 			t.Error("Document DEC-S8-OSSMB-A-D not found in results")
 		}
 	})
+}
+
+func TestAddDocumentToGroups(t *testing.T) {
+	const sharedMD5 = "0123456789abcdef0123456789abcdef"
+
+	tests := []struct {
+		name          string
+		documents     []Document
+		expectedGroup int
+		expectedDocs  int
+	}{
+		{
+			name: "Different locations with same MD5",
+			documents: []Document{
+				{
+					Md5:      sharedMD5,
+					PartNum:  "DEC-001",
+					Title:    "Test document",
+					Filepath: "file:///VOL1/manual.pdf",
+				},
+				{
+					Md5:      sharedMD5,
+					PartNum:  "DEC-001",
+					Title:    "Test document",
+					Filepath: "file:///VOL2/manual.pdf",
+				},
+			},
+			expectedGroup: 1,
+			expectedDocs:  2,
+		},
+		{
+			name: "Repeated filepath with same MD5",
+			documents: []Document{
+				{
+					Md5:      sharedMD5,
+					PartNum:  "DEC-001",
+					Title:    "Test document",
+					Filepath: "file:///VOL1/manual.pdf",
+				},
+				{
+					Md5:      sharedMD5,
+					PartNum:  "DEC-001",
+					Title:    "Test document",
+					Filepath: "file:///VOL1/manual.pdf",
+				},
+			},
+			expectedGroup: 1,
+			expectedDocs:  1,
+		},
+		{
+			name: "Different documents without MD5",
+			documents: []Document{
+				{
+					PartNum:  "DEC-001",
+					Title:    "First document",
+					Filepath: "file:///VOL1/first.pdf",
+				},
+				{
+					PartNum:  "DEC-002",
+					Title:    "Second document",
+					Filepath: "file:///VOL1/second.pdf",
+				},
+			},
+			expectedGroup: 2,
+			expectedDocs:  1,
+		},
+		{
+			name: "Documents without part numbers",
+			documents: []Document{
+				{
+					Title:    "First document",
+					Filepath: "file:///VOL1/first.pdf",
+				},
+				{
+					Title:    "Second document",
+					Filepath: "file:///VOL1/second.pdf",
+				},
+			},
+			expectedGroup: 2,
+			expectedDocs:  1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			groups := make(document.DocumentGroupsMap)
+
+			for _, doc := range tt.documents {
+				if err := AddDocumentToGroups(groups, doc); err != nil {
+					t.Fatalf("AddDocumentToGroups() returned error: %v", err)
+				}
+			}
+
+			if len(groups) != tt.expectedGroup {
+				t.Fatalf(
+					"Expected %d groups, got %d",
+					tt.expectedGroup,
+					len(groups),
+				)
+			}
+
+			if len(tt.documents) == 0 {
+				return
+			}
+
+			if tt.documents[0].Md5 != "" {
+				group := groups[sharedMD5]
+				if len(group.Documents) != tt.expectedDocs {
+					t.Errorf(
+						"Expected %d documents in MD5 group, got %d",
+						tt.expectedDocs,
+						len(group.Documents),
+					)
+				}
+			} else {
+				for key, group := range groups {
+					if len(group.Documents) != tt.expectedDocs {
+						t.Errorf(
+							"Group %q: expected %d document, got %d",
+							key,
+							tt.expectedDocs,
+							len(group.Documents),
+						)
+					}
+				}
+			}
+		})
+	}
 }

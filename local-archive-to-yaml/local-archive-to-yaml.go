@@ -191,6 +191,76 @@ func (ac ArchiveCategory) String() string {
 	return [...]string{"AC_Undefined", "AC_CSV", "AC_Regular", "AC_HTML", "AC_Metadata", "AC_Custom"}[ac]
 }
 
+// AddDocumentToGroups adds a document to the appropriate document group.
+//
+// Documents with the same MD5 are grouped together. Documents without an
+// MD5 are kept in separate groups, using their part number or title as the
+// group key.
+func AddDocumentToGroups(groups document.DocumentGroupsMap, doc Document) error {
+	if doc.Md5 != "" {
+		group, exists := groups[doc.Md5]
+		if exists {
+			// Avoid adding the same location more than once.
+			for _, existing := range group.Documents {
+				if existing.Filepath == doc.Filepath {
+					return nil
+				}
+			}
+
+			if err := group.Add(doc); err != nil {
+				return err
+			}
+
+			groups[doc.Md5] = group
+			return nil
+		}
+
+		newGroup, err := document.NewDocumentGroup(doc)
+		if err != nil {
+			return err
+		}
+
+		groups[doc.Md5] = *newGroup
+		return nil
+	}
+
+	// Documents without an MD5 cannot be grouped by content.
+	key := "PART: " + doc.PartNum
+	if doc.PartNum == "" {
+		key = "TITLE: " + doc.Title
+	}
+
+	// Ensure that every document without an MD5 has its own group.
+	baseKey := key
+	for suffix := 2; ; suffix++ {
+		if _, exists := groups[key]; !exists {
+			break
+		}
+		key = fmt.Sprintf("%s (%d)", baseKey, suffix)
+	}
+
+	newGroup, err := document.NewDocumentGroup(doc)
+	if err != nil {
+		return err
+	}
+
+	groups[key] = *newGroup
+	return nil
+}
+
+// AddDocumentsToGroups adds all documents in the supplied groups to the destination groups.
+func AddDocumentsToGroups(groups document.DocumentGroupsMap, documents document.DocumentGroupsMap) error {
+	for _, group := range documents {
+		for _, doc := range group.Documents {
+			if err := AddDocumentToGroups(groups, doc); err != nil {
+				return fmt.Errorf("adding document %q: %w", doc.Filepath, err)
+			}
+		}
+	}
+
+	return nil
+}
+
 // Main entry point.
 // Processes the indirect file.
 // For each entry, parses the specified HTML file.
@@ -238,7 +308,7 @@ func main() {
 		fmt.Println("Size of new MD5 store: ", len(md5Store.Data))
 	}
 
-	documentsMap := make(map[string]Document)
+	documentsMap := make(document.DocumentGroupsMap)
 
 	indirectFileEntry, err := ParseIndirectFile(*indirectFile)
 	if err != nil {
@@ -262,20 +332,8 @@ func main() {
 				fmt.Println("found ", len(extraDocumentsMap), "new documents")
 			}
 
-			for k, v := range extraDocumentsMap {
-				key := k
-				val, key_exists := documentsMap[k]
-				if key_exists {
-					if (v.Md5 != "") && (v.Md5 == val.Md5) {
-						if *verbose {
-							fmt.Printf("WARNING(1a): Document [%s] already exists, identical to original %v (was %v)\n", k, v, val)
-						}
-					} else {
-						fmt.Printf("WARNING(1): Document [%s] in %s already exists (was %s)\n", k, v.Filepath, val.Filepath)
-						key = k + "DUPLICATE-of-" + val.Filepath
-					}
-				}
-				documentsMap[key] = v
+			if err := AddDocumentsToGroups(documentsMap, extraDocumentsMap); err != nil {
+				log.Fatalf("Failed to add documents from volume %s: %v", t.VolumeName, err)
 			}
 			if programFlags.Statistics {
 				fmt.Printf("Found %4d documents in volume %s\n", len(extraDocumentsMap), t.VolumeName)
@@ -307,20 +365,8 @@ func main() {
 				fmt.Println("found ", len(extraDocumentsMap), "new documents")
 			}
 
-			for k, v := range extraDocumentsMap {
-				key := k
-				val, key_exists := documentsMap[k]
-				if key_exists {
-					if (v.Md5 != "") && (v.Md5 == val.Md5) {
-						if *verbose {
-							fmt.Printf("WARNING(1a): Document [%s] already exists, identical to original %v (was %v)\n", k, v, val)
-						}
-					} else {
-						fmt.Printf("WARNING(1): Document [%s] in %s already exists (was %s)\n", k, v.Filepath, val.Filepath)
-						key = k + "DUPLICATE-of-" + val.Filepath
-					}
-				}
-				documentsMap[key] = v
+			if err := AddDocumentsToGroups(documentsMap, extraDocumentsMap); err != nil {
+				log.Fatalf("Failed to add documents from volume %s: %v", t.VolumeName, err)
 			}
 			if programFlags.Statistics {
 				fmt.Printf("Found %4d documents in volume %s\n", len(extraDocumentsMap), t.VolumeName)
@@ -341,20 +387,8 @@ func main() {
 				fmt.Println("found ", len(extraDocumentsMap), "new documents")
 			}
 
-			for k, v := range extraDocumentsMap {
-				key := k
-				val, key_exists := documentsMap[k]
-				if key_exists {
-					if (v.Md5 != "") && (v.Md5 == val.Md5) {
-						if *verbose {
-							fmt.Printf("WARNING(1a): Document [%s] already exists, identical to original %v (was %v)\n", k, v, val)
-						}
-					} else {
-						fmt.Printf("WARNING(1): Document [%s] in %s already exists (was %s)\n", k, v.Filepath, val.Filepath)
-						key = k + "DUPLICATE-of-" + val.Filepath
-					}
-				}
-				documentsMap[key] = v
+			if err := AddDocumentsToGroups(documentsMap, extraDocumentsMap); err != nil {
+				log.Fatalf("Failed to add documents from volume %s: %v", t.VolumeName, err)
 			}
 			if programFlags.Statistics {
 				fmt.Printf("Found %4d documents in volume %s\n", len(extraDocumentsMap), t.VolumeName)
@@ -391,20 +425,8 @@ func main() {
 				}
 				fmt.Println("found ", len(extraDocumentsMap), "new documents")
 			}
-			for k, v := range extraDocumentsMap {
-				key := k
-				val, key_exists := documentsMap[k]
-				if key_exists {
-					if (v.Md5 != "") && (v.Md5 == val.Md5) {
-						if programFlags.Verbose {
-							fmt.Printf("WARNING(1a): Document [%s] already exists, identical to original %v (was %v)\n", k, v, val)
-						}
-					} else {
-						fmt.Printf("WARNING(1): Document [%s] in %s already exists (was %s)\n", k, v.Filepath, val.Filepath)
-						key = k + "DUPLICATE-of-" + val.Filepath
-					}
-				}
-				documentsMap[key] = v
+			if err := AddDocumentsToGroups(documentsMap, extraDocumentsMap); err != nil {
+				log.Fatalf("Failed to add documents from volume %s: %v", t.VolumeName, err)
 			}
 			if programFlags.Statistics {
 				fmt.Printf("Found %4d documents in volume %s\n", len(extraDocumentsMap), t.VolumeName)
@@ -420,14 +442,19 @@ func main() {
 	}
 
 	if programFlags.Statistics {
-		fmt.Printf("Final tally of %d documents being written to YAML\n", len(documentsMap))
+		documentCount := 0
+		for _, group := range documentsMap {
+			documentCount += len(group.Documents)
+		}
+
+		fmt.Printf("Final tally of %d documents being written to YAML\n", documentCount)
 	}
 
 	// If the MD5 Store is active and it has been modified ... save it
 	md5Store.Save(*md5CacheFilename)
 
 	// Write the output YAML file
-	err = document.WriteDocumentsMapToOrderedYaml(documentsMap, *yamlOutputFilename)
+	err = document.WriteDocumentGroupsToYaml(documentsMap, *yamlOutputFilename)
 	if err != nil {
 		log.Fatal("Failed YAML write: ", err)
 	}
@@ -437,7 +464,7 @@ func main() {
 // ProcessArchive examines a single archive volume, determines the category it belongs to
 // and calls the appropriate processing function.
 // It returns a map of Document objects that have been found.
-func ProcessArchive(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) map[string]Document {
+func ProcessArchive(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) document.DocumentGroupsMap {
 	category := DetermineCategory(fsys, archive.VolumeName)
 
 	switch category {
@@ -457,7 +484,7 @@ func ProcessArchive(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandl
 	return nil
 }
 
-func ProcessCategoryHTML(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) map[string]Document {
+func ProcessCategoryHTML(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) document.DocumentGroupsMap {
 	// 1. Find all links in INDEX.HTM ... each one must point to HTML/XXXX.HTM; build a list of these targets
 	// 2. Verify that every file in HTML/ (regardless of filetype) appears in the list of targets
 	// process each .HTM file
@@ -496,7 +523,7 @@ func ProcessCategoryHTML(fsys fs.FS, archive PathAndVolume, fileExceptions *File
 		return nil
 	})
 
-	documentsMap := make(map[string]Document)
+	documentsMap := make(document.DocumentGroupsMap)
 
 	if err != nil {
 		fmt.Println("Error walking the path:", err)
@@ -515,24 +542,14 @@ func ProcessCategoryHTML(fsys fs.FS, archive PathAndVolume, fileExceptions *File
 
 		// Now ParseIndexHtml will receive a filename that fs.ReadFile actually understands
 		extraDocumentsMap := ParseIndexHtml(fsys, resolvedLink, archive.VolumeName, archive.Path, fileExceptions, md5Store, programFlags)
-		for k, v := range extraDocumentsMap {
-			val, key_exists := documentsMap[k]
-			if key_exists {
-				if (v.Md5 != "") && (v.Md5 == val.Md5) {
-					if programFlags.Verbose {
-						fmt.Printf("WARNING(2a): Document [%s] already exists, identical to original %v (was %v)\n", k, v, val)
-					}
-				} else {
-					fmt.Printf("WARNING(2): Document [%s] already exists but being overwritten by %v (was %v)\n", k, v, val)
-				}
-			}
-			documentsMap[k] = v
+		if err := AddDocumentsToGroups(documentsMap, extraDocumentsMap); err != nil {
+			log.Fatalf("Failed to add documents from sub-index %s: %v", resolvedLink, err)
 		}
 	}
 	return documentsMap
 }
 
-func ProcessCategoryMetadata(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) map[string]Document {
+func ProcessCategoryMetadata(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) document.DocumentGroupsMap {
 	// 1. Find all links in index.htm ... each one must point to HTML/XXXX.HTM; build a list of these targets
 	// 2. Verify that every file in metadata/ (regardless of filetype) appears in the list of targets
 	// process each .HTM file
@@ -571,7 +588,7 @@ func ProcessCategoryMetadata(fsys fs.FS, archive PathAndVolume, fileExceptions *
 		return nil
 	})
 
-	documentsMap := make(map[string]Document)
+	documentsMap := make(document.DocumentGroupsMap)
 
 	if err != nil {
 		fmt.Println("Error walking the path:", err)
@@ -596,14 +613,14 @@ func ProcessCategoryMetadata(fsys fs.FS, archive PathAndVolume, fileExceptions *
 // This function processes the one local archive that has an index.htm that both contains links to actual documents but also
 // to further .htm files which also contain links to actual documents. Any .htm files in these further .htm files are not
 // processed as contains of links but as actual documents.
-func ProcessCategoryCustom(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) map[string]Document {
+func ProcessCategoryCustom(fsys fs.FS, archive PathAndVolume, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) document.DocumentGroupsMap {
 	// Read index.htm from virtual FS
 	bytes, err := fs.ReadFile(fsys, "index.htm")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	documentsMap := make(map[string]Document)
+	documentsMap := make(document.DocumentGroupsMap)
 
 	// Build a list of links found in index.htm
 	var links []string
@@ -636,7 +653,9 @@ func ProcessCategoryCustom(fsys fs.FS, archive PathAndVolume, fileExceptions *Fi
 						key = title + "~" + newDoc.Format
 					}
 				}
-				documentsMap[key] = newDoc
+				if err := AddDocumentToGroups(documentsMap, newDoc); err != nil {
+					log.Fatalf("Failed to add document %s: %v", newDoc.Filepath, err)
+				}
 			}
 		}
 	}
@@ -923,14 +942,14 @@ func IndirectFileProcessIsoPathNrg(line string, lineNumber int) (interface{}, er
 // This function parses any such HTML file to produce a list of files that the index HTML links to
 // and the associated part number and title recorded in the index HTML.
 // If required then an MD5 checksum is generated and PDF metadata is extracted and recorded.
-func ParseIndexHtml(fsys fs.FS, filename string, volume string, root string, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) map[string]Document {
+func ParseIndexHtml(fsys fs.FS, filename string, volume string, root string, fileExceptions *FileHandlingExceptions, md5Store *persistentstore.Store[string, string], programFlags ProgamFlags) document.DocumentGroupsMap {
 	bytes, err := fs.ReadFile(fsys, filename)
 	if err != nil {
 		log.Fatalf("Error reading %s: %v", filename, err)
 	}
 
 	currentDir := path.Dir(filename)
-	documentsMap := make(map[string]Document)
+	documentsMap := make(document.DocumentGroupsMap)
 
 	// Each entry we care about looks like this:
 	//	<TR VALIGN=TOP>
@@ -1008,23 +1027,8 @@ func ParseIndexHtml(fsys fs.FS, filename string, volume string, root string, fil
 		newDocument := BuildNewLocalDocument(fsys, title, partNumber, resolvedPath, docPath, md5Sum, programFlags.ReadEXIF)
 		newDocument.Collection = "local:" + volume
 
-		key := md5Sum
-		if key == "" {
-			key = partNumber + "~" + newDocument.Format
-		}
-
-		// If a duplicate is found, keep the previous entry
-		if _, ok := documentsMap[key]; ok {
-			// If filepaths differ, it's a true duplicate (same content, different location)
-			if newDocument.Filepath != documentsMap[key].Filepath {
-				previousFilePath := documentsMap[key].Filepath
-				// Create the specialized key seen in the YAML
-				newKey := key + "DUPLICATE" + strings.Replace(previousFilePath, "/", "_", 20)
-				documentsMap[newKey] = newDocument
-			}
-			// If filepaths are the same, we silently skip (same file linked twice)
-		} else {
-			documentsMap[key] = newDocument
+		if err := AddDocumentToGroups(documentsMap, newDocument); err != nil {
+			log.Fatalf("Failed to add document %s: %v", newDocument.Filepath, err)
 		}
 	}
 
@@ -1138,11 +1142,11 @@ func TidyDocumentTitle(untidyTitle string) string {
 // Start by looking up the filename (path) in the cache and return a pre-computed MD5 sum if found.
 // Otherwise, compute the MD5 sum, add the entry to the cache, mark the cache as dirty and return the computed MD5 sum.
 func CalculateMd5Sum(fsys fs.FS, filenameInCache string, relativePath string, md5Store *persistentstore.Store[string, string], verbose bool) (string, error) {
-         if filenameInCache == "" {
-             return "", fmt.Errorf("empty filename in MD5 cache key")
-         }
+	if filenameInCache == "" {
+		return "", fmt.Errorf("empty filename in MD5 cache key")
+	}
 
-        // Lookup the filename (path) in the cache; if found report that as the MD5 sum
+	// Lookup the filename (path) in the cache; if found report that as the MD5 sum
 	if md5, found := md5Store.Lookup(filenameInCache); found {
 		return md5, nil
 	}
