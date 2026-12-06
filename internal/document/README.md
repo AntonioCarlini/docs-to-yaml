@@ -1,5 +1,3 @@
-
-
 # Document
 
 ## Overview
@@ -128,7 +126,9 @@ Some extensions are normalised to a common format:
 | `.JP2` | `JPEG` |
 | `.TIF` | `TIFF` |
 
-An unrecognised extension results in `"???"` and an error.
+The resulting format must also appear in `KnownFileTypes`. An unrecognised extension, or a normalised format that is not in that list, results in `"???"` and an error.
+
+**Note:** `TIFF` is not currently in `KnownFileTypes`, so `.TIF` currently results in `"???"` and an error despite the normalisation shown above.
 
 ### DetermineDocumentPropertiesFromPath
 
@@ -149,7 +149,7 @@ Part numbers are validated using `ValidateDecPartNumber()`. If the initial compo
 
 A recognised publication date is removed from the title and stored in `PubDate`.
 
-The function returns a `Document` containing the properties it was able to determine.
+The function returns a `Document` containing the properties it was able to determine. It does not return an error. If the file format cannot be determined, the document's `Format` is set to `"???"` and a diagnostic is printed to standard output. If `verbose` is true, rejected candidate part numbers are also reported.
 
 ## Validation
 
@@ -170,7 +170,7 @@ The validation supports several families of identifiers, including:
 
 The comparison is case-insensitive.
 
-Returns `true` if the supplied string matches a recognised format.
+Returns `true` if the supplied string matches a recognised format; otherwise returns `false`.
 
 ### ValidateDate
 
@@ -211,26 +211,6 @@ The following fields are considered, in order of preference:
 
 The file extension is included with the part number or title to distinguish documents that have the same identifier but different file formats.
 
-## Flags and comparison
-
-### SetFlags
-
-```go
-SetFlags(&doc, "PT")
-```
-
-Adds the specified recognised flags to `Document.Flags`.
-
-Existing flags are retained, and duplicate flags are not added.
-
-### ClearFlags
-
-```go
-ClearFlags(&doc, "P")
-```
-
-Removes the specified recognised flags from `Document.Flags`.
-
 ### ComparisonString
 
 ```go
@@ -246,6 +226,28 @@ The fields are concatenated in this order:
 3. Part number
 4. File size
 5. File path
+
+This string is intended as a sorting aid, not as a unique document identifier.
+
+## Flags
+
+### SetFlags
+
+```go
+SetFlags(&doc, "PT")
+```
+
+Adds the specified recognised flags to `Document.Flags`.
+
+Existing flags are retained, and duplicate flags are not added. Unrecognised flags are ignored.
+
+### ClearFlags
+
+```go
+ClearFlags(&doc, "P")
+```
+
+Removes the specified recognised flags from `Document.Flags`. Unrecognised flags are ignored.
 
 ## YAML input and output
 
@@ -267,6 +269,8 @@ documents, err := ReadDocumentsFromYaml(filename)
 
 Reads a YAML file containing a map of individual documents.
 
+Returns an empty map if the YAML document contains no entries. Returns an error if the file cannot be read or the YAML cannot be unmarshalled.
+
 #### WriteDocumentsToYaml
 
 ```go
@@ -276,6 +280,8 @@ err := WriteDocumentsToYaml(documents, filename)
 Writes a map of individual documents to a YAML file.
 
 Entries are sorted using `ComparisonString()` before being written, providing a consistent output order rather than relying on Go map iteration order.
+
+Returns an error if a document cannot be marshalled or the output file cannot be written.
 
 ### DocumentGroupsMap
 
@@ -311,7 +317,9 @@ groups, err := ReadDocumentGroupsFromYaml(filename)
 
 Reads a YAML file containing groups of documents.
 
-Each group is reconstructed as a `DocumentGroup`. The group constructor and `Add()` method are used to validate the MD5 checksums and ensure that all documents in a group have matching checksums.
+Each mapping value must be a non-empty sequence of documents. Each group is reconstructed as a `DocumentGroup`, using `NewDocumentGroup()` and `Add()` to validate the MD5 checksums and ensure that all documents in a group have matching checksums.
+
+Returns an empty map if the YAML document contains no entries. Returns an error if the file cannot be read, the YAML cannot be unmarshalled, a group is empty, or a document violates the group invariants.
 
 #### WriteDocumentGroupsToYaml
 
@@ -323,7 +331,7 @@ Writes a map of document groups to a YAML file.
 
 Groups are sorted using the `ComparisonString()` of their first document. The order of documents within each group is preserved.
 
-Groups are validated before being written.
+Before writing, each group is reconstructed and validated. An error is returned if a group is empty, its MD5 is inconsistent with its documents, or a document violates the group invariants. Errors during marshaling or writing are also returned.
 
 ### WriteDocumentsMapToOrderedYaml
 
@@ -342,4 +350,3 @@ Run the package tests from the repository root:
 ```bash
 go test ./internal/document/
 ```
-
