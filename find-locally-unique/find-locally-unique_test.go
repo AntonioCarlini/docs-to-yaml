@@ -221,7 +221,11 @@ func TestFindMatch(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := findMatch(test.local, test.remote, test.strictness)
+			got := findMatch(
+				test.local,
+				buildRemoteDocumentIndex(test.remote),
+				test.strictness,
+			)
 			if got != test.want {
 				t.Errorf("findMatch() = %v, want %v", got, test.want)
 			}

@@ -37,6 +37,18 @@ const (
 	matchPartNumberAndTitle
 )
 
+type partNumberTitle struct {
+	partNumber string
+	title      string
+}
+
+type remoteDocumentIndex struct {
+	md5                 map[string]struct{}
+	partNumbers         map[string]struct{}
+	titles              map[string]struct{}
+	partNumberAndTitles map[partNumberTitle]struct{}
+}
+
 // normalisePartNumber returns a canonical form for comparing part numbers.
 // It ignores case, hyphens, periods and whitespace.
 func normalisePartNumber(partNumber string) string {
@@ -56,6 +68,42 @@ func normaliseTitle(title string) string {
 	return strings.ToUpper(title)
 }
 
+// buildRemoteDocumentIndex builds lookup indexes for remote documents.
+func buildRemoteDocumentIndex(remoteDocuments []Document) remoteDocumentIndex {
+	index := remoteDocumentIndex{
+		md5:                 make(map[string]struct{}),
+		partNumbers:         make(map[string]struct{}),
+		titles:              make(map[string]struct{}),
+		partNumberAndTitles: make(map[partNumberTitle]struct{}),
+	}
+
+	for _, doc := range remoteDocuments {
+		if doc.Md5 != "" {
+			index.md5[doc.Md5] = struct{}{}
+		}
+
+		partNumber := normalisePartNumber(doc.PartNum)
+		title := normaliseTitle(doc.Title)
+
+		if partNumber != "" {
+			index.partNumbers[partNumber] = struct{}{}
+		}
+
+		if title != "" {
+			index.titles[title] = struct{}{}
+		}
+
+		if partNumber != "" && title != "" {
+			index.partNumberAndTitles[partNumberTitle{
+				partNumber: partNumber,
+				title:      title,
+			}] = struct{}{}
+		}
+	}
+
+	return index
+}
+
 type matchingStrictness string
 
 const (
@@ -73,52 +121,45 @@ var partialPathsToReject = []string{
 }
 
 // findMatch returns the primary reason why a local document should be excluded.
-func findMatch(localDoc Document, remoteDocuments []Document, strictness matchingStrictness) matchReason {
+func findMatch(localDoc Document, remoteIndex remoteDocumentIndex, strictness matchingStrictness) matchReason {
 	if strictness != matchingStrictnessMD5 && hasRejectedPath(localDoc.Filepath) {
 		return matchPath
 	}
 
-	for _, remoteDoc := range remoteDocuments {
-		if localDoc.Md5 != "" &&
-			remoteDoc.Md5 != "" &&
-			localDoc.Md5 == remoteDoc.Md5 {
+	if localDoc.Md5 != "" {
+		if _, found := remoteIndex.md5[localDoc.Md5]; found {
 			return matchMD5
 		}
 	}
 
-	if strictness != matchingStrictnessLoose &&
-		strictness != matchingStrictnessVeryLoose {
-		return matchNone
-	}
+	if strictness == matchingStrictnessLoose {
+		partNumber := normalisePartNumber(localDoc.PartNum)
+		title := normaliseTitle(localDoc.Title)
 
-	partNumberMatched := false
-	titleMatched := false
-
-	for _, remoteDoc := range remoteDocuments {
-		partNumbersMatch := localDoc.PartNum != "" &&
-			remoteDoc.PartNum != "" &&
-			normalisePartNumber(localDoc.PartNum) == normalisePartNumber(remoteDoc.PartNum)
-
-		titlesMatch := localDoc.Title != "" &&
-			remoteDoc.Title != "" &&
-			normaliseTitle(localDoc.Title) == normaliseTitle(remoteDoc.Title)
-
-		if strictness == matchingStrictnessLoose && partNumbersMatch && titlesMatch {
-			return matchPartNumberAndTitle
-		}
-
-		if strictness == matchingStrictnessVeryLoose {
-			partNumberMatched = partNumberMatched || partNumbersMatch
-			titleMatched = titleMatched || titlesMatch
+		if partNumber != "" && title != "" {
+			if _, found := remoteIndex.partNumberAndTitles[partNumberTitle{
+				partNumber: partNumber,
+				title:      title,
+			}]; found {
+				return matchPartNumberAndTitle
+			}
 		}
 	}
 
-	if partNumberMatched {
-		return matchPartNumber
-	}
+	if strictness == matchingStrictnessVeryLoose {
+		partNumber := normalisePartNumber(localDoc.PartNum)
+		if partNumber != "" {
+			if _, found := remoteIndex.partNumbers[partNumber]; found {
+				return matchPartNumber
+			}
+		}
 
-	if titleMatched {
-		return matchTitle
+		title := normaliseTitle(localDoc.Title)
+		if title != "" {
+			if _, found := remoteIndex.titles[title]; found {
+				return matchTitle
+			}
+		}
 	}
 
 	return matchNone
@@ -173,10 +214,13 @@ func main() {
 		log.Fatal(err)
 	}
 
-	remoteDocuments, err := readDocumentsFromYamlFiles(remoteYamlFiles)
+	var remoteDocuments []Document
+	remoteDocuments, err = readDocumentsFromYamlFiles(remoteYamlFiles)
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	remoteIndex := buildRemoteDocumentIndex(remoteDocuments)
 
 	if *verbose {
 		fmt.Printf("Found %d local documents\n", len(localDocuments))
@@ -206,7 +250,7 @@ func main() {
 	matchedTitle := 0
 
 	for _, localDoc := range localDocuments {
-		reason := findMatch(localDoc, remoteDocuments, mode)
+		reason := findMatch(localDoc, remoteIndex, mode)
 		if reason != matchNone {
 			switch reason {
 			case matchMD5:
