@@ -395,7 +395,7 @@ def process_local_tree(tree_root, md5sum, verbose, very_verbose, write):
     discovered_files = scan_directory_tree(tree_root, very_verbose)
 
     records_by_path = {}
-    matched_records = set()
+    accounted_records = set()
 
     for index, record in enumerate(records):
         if record[0] != "Doc":
@@ -440,7 +440,7 @@ def process_local_tree(tree_root, md5sum, verbose, very_verbose, write):
                 record_index = records_by_path.get(basename)
 
         if record_index is not None:
-            matched_records.add(record_index)
+            accounted_records.add(record_index)
             record = records[record_index]
 
             debug(f"Matched CSV record: {relative_path}", very_verbose)
@@ -461,10 +461,11 @@ def process_local_tree(tree_root, md5sum, verbose, very_verbose, write):
             )
 
             records.append(record)
+            accounted_records.add(len(records) - 1)
             info(f"Added record: {relative_path}", verbose)
 
     for index, record in enumerate(records):
-        if record[0] != "Doc" or index in matched_records:
+        if record[0] != "Doc" or index in accounted_records:
             continue
 
         if not record[2]:
