@@ -41,6 +41,10 @@ _bin/vaxhaven.yaml_ is a collection of YAML that describes documents found on th
 
 _bin/all-docs.csv_ is a combined CSV index.
 
+## Workflows
+
+- [Archive Preparation Workflows](docs/workflows.md) — preparing local document trees and assembling archive volumes.
+
 ## YAML Producers ##
 
 ### bitsavers-to-yaml
