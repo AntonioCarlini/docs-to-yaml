@@ -28,6 +28,24 @@ The CSV is also supplemented by manual work:
 
 The intention is that each mini-tree has a reasonably complete and checked catalogue before it is included in a larger archive tree.
 
+### Checking file and directory names
+
+Run `filepath-check` against each local tree to identify filenames and directory names that do not comply with the repository's filename rules.
+
+For example:
+
+```bash
+go run ./filepath-check \
+    --scope local \
+    --tree-root /path/to/mini-tree
+```
+
+The check also reports duplicate document filenames as warnings. These are worth reviewing, although identical filenames in different directories are not necessarily an error.
+
+The utility does not modify the tree. Rename-script generation is planned for a later version.
+
+Run the check again after making any manual corrections.
+
 ### 1.2. Assemble the main archive tree
 
 Once the mini-trees are ready, assemble the main archive tree by combining as many mini-trees as will fit on the intended optical medium.

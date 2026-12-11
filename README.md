@@ -13,6 +13,7 @@ This currently covers the collection of computer-related manuals, mostly produce
 | csv/                           | ?
 | data/                          | input files
 | file-tree-to-yaml/             | ?
+| filepath-check/                | checks filenames and directory names in a file tree |
 | find-locally-unique/           | Identifies local documents that are not present in the supplied remote indexes.           |
 | first-pass/                    | ?
 | internal/                      | internal go helpers
@@ -125,6 +126,22 @@ bin/find-locally-unique \
   --verbose \
   --yaml bin/locally-unique.yaml
 ```
+
+## File Tree Utilities
+
+### filepath-check
+
+Checks filenames and directory names throughout a specified file tree, using the shared validation rules in `internal/validate`.
+
+The utility supports two scopes:
+
+- `local`: checks a local document tree.
+- `archive`: checks an archive tree.
+
+It also reports duplicate document filenames as warnings. Metadata files are excluded from this duplicate-filename check.
+
+The utility is read-only. CSV/YAML metadata validation and optional rename-script generation are planned for subsequent development.
+
 
 ## Internal Libraries
 
