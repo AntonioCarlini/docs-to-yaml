@@ -129,7 +129,9 @@ The `internal/` directory contains shared Go packages used by the applications i
 | Package | Description |
 |---|---|
 | `internal/cachecheck` | Validates the MD5 and file-size cache stores and reports potential issues. See [internal/cachecheck/README.md](internal/cachecheck/README.md) for details. |
-| `document` | Provides the `Document` type and functions for document metadata, format detection, validation, identification and YAML output. See [internal/document/README.md](internal/document/README.md) for details. |
-| `indexcsv` | Reads and writes CSV document indexes, converting between CSV records and the project's `Document` type. See [internal/indexcsv/README.md](internal/indexcsv/README.md) for details. |
+| `internal/document` | Provides the `Document` type and functions for document metadata, format detection, validation, identification and YAML output. See [internal/document/README.md](internal/document/README.md) for details. |
+| `internal/indexcsv` | Reads and writes CSV document indexes, converting between CSV records and the project's `Document` type. See [internal/indexcsv/README.md](internal/indexcsv/README.md) for details. |
 | `internal/pdfmetadata` | Extracts selected PDF metadata using ExifTool. See [internal/pdfmetadata/README.md](internal/pdfmetadata/README.md) for details. |
-| `persistentstore` | Provides a generic persistent key/value store, loading data from and saving data to YAML files. Used to maintain information such as MD5 checksums and file sizes between executions. See [internal/persistentstore/README.md](internal/persistentstore/README.md) for details. |
+| `internal/persistentstore` | Provides a generic persistent key/value store, loading data from and saving data to YAML files. Used to maintain information such as MD5 checksums and file sizes between executions. See [internal/persistentstore/README.md](internal/persistentstore/README.md) for details. |
+| `internal\validate` | Provides various common validation functions, such as checks on filenames. See [internal/validate/README.md](internal/validate/README.md) for details. |
+
