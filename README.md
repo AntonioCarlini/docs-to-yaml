@@ -19,7 +19,7 @@ This currently covers the collection of computer-related manuals, mostly produce
 | local-archive-to-yaml/         | ?
 | manx-to-yaml/                  | produces bin/manx.yaml, describing historic data from manx
 | process-digital-SOC/           | helpers to produce CSV files for SOC files found on www.digital.com via archive.org
-| vaxhaven-to-yaml/              | produces bin/vaxhaven.yaml, describing documents on bitsavers
+| vaxhaven-to-yaml/              | produces bin/vaxhaven.yaml, describing documents on vaxhaven
 
 ## Infrastructure Files ##
 
@@ -44,6 +44,10 @@ _bin/all-docs.csv_ is a combined CSV index.
 ## Workflows
 
 - [Archive Preparation Workflows](docs/workflows.md) — preparing local document trees and assembling archive volumes.
+
+## CSV Format
+
+The format of the CSV document indexes used by this repository is described in [INDEX-CSV.md](INDEX-CSV.md).
 
 ## YAML Producers ##
 
